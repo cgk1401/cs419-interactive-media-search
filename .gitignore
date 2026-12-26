@@ -1,0 +1,8 @@
+PROJECT_PLAN.md
+requirements.md
+
+# Local dataset and generated embeddings
+/data/*
+!/data/.gitkeep
+
+PHASE_PLAN.md
