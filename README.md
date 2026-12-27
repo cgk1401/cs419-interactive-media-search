@@ -469,3 +469,55 @@ Khi chuyển trang, giữ nguyên `negative_text` và chỉ thay `offset`. Gửi
 Có thể gửi riêng một nhóm hoặc cả hai cùng truy vấn F01–F05. Mỗi request cần gửi đầy đủ lựa chọn hiện tại, kể cả khi chuyển trang. Khi thay đổi đánh giá, đặt lại `offset` về 0.
 
 Mỗi ID chỉ được tính một lần trong nhóm. ID xuất hiện ở cả hai nhóm trả về HTTP 422. ID không tồn tại trả về HTTP 404. Phản hồi thay đổi thứ hạng, không loại ảnh đã đánh giá khỏi kết quả.
+
+## 17. Kiểm tra kết nối frontend và lỗi API (B05)
+
+**Bước 1.** Khởi động backend theo mục 9. Khi chạy frontend, dùng một trong hai địa chỉ được phép đọc phản hồi qua CORS là `http://localhost:5173` và `http://127.0.0.1:5173`.
+
+**Bước 2.** Mở PowerShell thứ hai để thử yêu cầu kiểm tra trước (preflight) mà trình duyệt gửi khi React gọi `POST /search` với JSON.
+
+```powershell
+$headers = @{
+    Origin = "http://localhost:5173"
+    "Access-Control-Request-Method" = "POST"
+    "Access-Control-Request-Headers" = "Content-Type"
+}
+$result = Invoke-WebRequest -UseBasicParsing -Method Options -Uri "http://127.0.0.1:8000/search" -Headers $headers
+$result.StatusCode
+$result.Headers["Access-Control-Allow-Origin"]
+```
+
+Kết quả mong đợi là `200` và `http://localhost:5173`. Nếu đổi Origin sang cổng 5000, preflight sẽ trả HTTP 400. Phản hồi preflight do middleware CORS xử lý riêng.
+
+**Bước 3.** Mở [Swagger UI](http://127.0.0.1:8000/docs), chọn **POST /search → Try it out** và thử đánh dấu cùng một ảnh vào hai nhóm.
+
+```json
+{
+  "text": "a blue car",
+  "positive_ids": [263594],
+  "negative_ids": [263594]
+}
+```
+
+Sau khi nhấn **Execute**, bạn sẽ nhận HTTP 422 cùng nội dung sau.
+
+```json
+{
+  "error": {
+    "code": "INVALID_FEEDBACK",
+    "message": "An image cannot be both liked and disliked."
+  }
+}
+```
+
+Frontend có thể đọc `error.code` để xác định loại lỗi và `error.message` để hiển thị hướng dẫn.
+
+| HTTP | Mã lỗi | Cách xử lý |
+| --- | --- | --- |
+| 404 | `IMAGE_NOT_FOUND` | Kiểm tra ID ảnh và file trong kho |
+| 404 / 405 | `NOT_FOUND` / `METHOD_NOT_ALLOWED` | Kiểm tra đường dẫn và phương thức HTTP |
+| 422 | `INVALID_REQUEST` | Kiểm tra kiểu dữ liệu, trường bắt buộc, trọng số và phân trang |
+| 422 | `TEXT_TOO_LONG` | Rút ngắn trường được báo lỗi. Mỗi trường `text` và `negative_text` có tối đa 77 token CLIP, gồm cả token đặc biệt |
+| 422 | `INVALID_QUERY` | Thử nhóm ảnh khác hoặc điều chỉnh trọng số |
+| 422 | `INVALID_FEEDBACK` | Bỏ ID trùng giữa hai nhóm đánh giá |
+| 500 | `INTERNAL_SERVER_ERROR` | Kiểm tra log trong terminal chạy backend |

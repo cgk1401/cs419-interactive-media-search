@@ -1,15 +1,19 @@
 """Local API for the COCO image search project."""
 
 import json
+import logging
 from contextlib import asynccontextmanager
 from io import BytesIO
 from time import perf_counter
 from typing import Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .retrieval import DATA_DIR, Feedback, ImageRetriever
 
@@ -30,7 +34,63 @@ async def lifespan(app: FastAPI):
         del app.state.retriever
 
 
-app = FastAPI(title="CS419 Image Search", lifespan=lifespan)
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
+
+
+app = FastAPI(
+    title="CS419 Image Search",
+    lifespan=lifespan,
+    responses={422: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
+)
+
+
+def error_response(status, code, message, headers=None):
+    return JSONResponse(
+        status_code=status, headers=headers,
+        content={"error": {"code": code, "message": message}},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    issue = exc.errors()[0]
+    field = ".".join(map(str, issue["loc"][1:]))
+    message = issue["msg"].removeprefix("Value error, ")
+    return error_response(422, "INVALID_REQUEST", f"{field}: {message}" if field else message)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    codes = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 422: "INVALID_QUERY"}
+    if isinstance(exc, HTTPException) and exc.status_code == 404:
+        code = "IMAGE_NOT_FOUND"
+    else:
+        code = codes.get(exc.status_code, "HTTP_ERROR")
+    return error_response(exc.status_code, code, str(exc.detail), exc.headers)
+
+
+@app.middleware("http")
+async def unexpected_error(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        logging.getLogger(__name__).exception("Failed %s %s", request.method, request.url.path)
+        return error_response(500, "INTERNAL_SERVER_ERROR", "Unable to process the request.")
+
+
+# Wrap error responses too, so the frontend can read them.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 @app.get("/health")
@@ -64,8 +124,8 @@ class SearchRequest(BaseModel):
         default=0.5, ge=0, le=1, strict=True,
         description="Image share for combined queries only. 0 = text only, 1 = images only.",
     )
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=24, ge=1, le=100)
+    offset: StrictInt = Field(default=0, ge=0)
+    limit: StrictInt = Field(default=24, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_query(self):
@@ -105,7 +165,7 @@ SEARCH_EXAMPLES = {
 }
 
 
-@app.post("/search", responses={404: {"description": "Unknown reference or feedback image ID"}})
+@app.post("/search", responses={404: {"model": ErrorResponse, "description": "Unknown image ID"}})
 def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EXAMPLES)], request: Request):
     """Search by text, COCO IDs or both. Send the full feedback selection on each request."""
     retriever = request.app.state.retriever
@@ -114,11 +174,18 @@ def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EX
     try:
         feedback = Feedback(positive=body.positive_ids, negative=body.negative_ids)
     except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        return error_response(422, "INVALID_FEEDBACK", str(exc))
     for group, values in (("reference", ids), ("feedback", feedback.positive | feedback.negative)):
         for image_id in values:
             if image_id not in retriever.row_by_id:
                 raise HTTPException(404, f"Unknown {group} image ID: {image_id}")
+    for field in ("text", "negative_text"):
+        text = getattr(body, field)
+        if text:
+            max_tokens = retriever.model.config.max_position_embeddings
+            tokens = retriever.tokenizer(text, truncation=False, verbose=False)["input_ids"]
+            if len(tokens) > max_tokens:
+                return error_response(422, "TEXT_TOO_LONG", f"{field} exceeds {max_tokens} CLIP tokens including special tokens.")
     total = len(retriever.records) - (len(ids) if body.image_weight > 0 else 0)
     page = []
     if body.offset < total:
@@ -171,7 +238,7 @@ async def browse_images(
 
 
 @app.get("/images/{image_id}", response_class=Response,
-         responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "Image not found"}})
+         responses={200: {"content": {"image/jpeg": {}}}, 404: {"model": ErrorResponse, "description": "Image not found"}})
 def get_image(request: Request, image_id: int, size: Literal["full", "thumb"] = "full"):
     """Return a JPEG by COCO ID, optionally resized to fit within 320 x 320."""
     retriever = request.app.state.retriever
