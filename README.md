@@ -75,3 +75,23 @@ python backend/retrieval.py -k 10 --preview
 ```
 
 Khi thấy `Query (type :q to quit)>`, nhập một câu như `a red car` rồi nhấn Enter. Mở lại `data/f01_preview.jpg` trong File Explorer để xem kết quả mới nhất. Nhập `:q` rồi nhấn Enter để thoát.
+
+## 4. Tìm ảnh tương tự (F02 · Find Similar)
+
+**Bước 1. Chọn ảnh tham chiếu.** Lấy số ở cột `Image ID` của kết quả F01, ví dụ `377575`. Không dùng số thứ tự ở cột `Rank`.
+
+**Bước 2. Tìm 5 ảnh tương tự.** Chạy trong PowerShell sau khi kích hoạt môi trường.
+
+```powershell
+python backend/retrieval.py --image-id 377575 --top-k 5 --preview
+```
+
+Nếu đang ở chế độ tìm liên tục của phần 3, chỉ cần nhập `:similar 377575` tại dòng `Query`. Bạn có thể dùng tiếp ID của bất kỳ kết quả nào.
+
+**Bước 3. Mở ảnh kết quả.**
+
+```powershell
+Invoke-Item .\data\f02_preview.jpg
+```
+
+Ảnh tham chiếu nằm ở trên để so sánh. Các ảnh bên dưới được xếp theo độ tương đồng giảm dần và không bao gồm ảnh tham chiếu. F02 dùng vector đã có trong kho, không cần nạp model khi chạy riêng.
