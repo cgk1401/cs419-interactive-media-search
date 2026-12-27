@@ -365,4 +365,41 @@ Hệ thống lấy trung bình các vector ảnh đã chọn, chuẩn hóa L2 v�
 
 **Bước 4. Kiểm tra kết quả.** Với bộ COCO đầy đủ, `total` là 4.999 ở F02 và 4.997 ở F03 do ảnh tham chiếu đã được loại trước khi chia trang. Đổi `offset` thành 5 để xem hạng 6–10.
 
-Ở B04.2, gửi `text` hoặc `reference_ids`. Gửi cả hai cùng có nội dung hoặc để trống cả hai sẽ nhận HTTP 422. ID không tồn tại trả về HTTP 404.
+Nếu cả `text` và `reference_ids` đều trống, API trả về HTTP 422. ID không tồn tại trả về HTTP 404. Khi gửi cả chữ và ảnh, API dùng tìm kiếm kết hợp ở mục 14.
+
+## 14. Kết hợp ảnh và văn bản qua API (B04.3)
+
+**Bước 1.** Chạy server theo mục 9. Mở [Swagger UI](http://127.0.0.1:8000/docs), chọn **POST /search → Try it out**.
+
+**Bước 2.** Chọn ví dụ **F04 - Image and text** hoặc dán JSON sau vào **Request body**. Nhấn **Execute** để tìm ảnh gần với ảnh chó có ID `377575` và mô tả “on the beach”.
+
+```json
+{
+  "text": "on the beach",
+  "reference_ids": [377575],
+  "image_weight": 0.4,
+  "offset": 0,
+  "limit": 5
+}
+```
+
+**Bước 3.** Thử đổi `image_weight` rồi nhấn **Execute** để so sánh thứ hạng. Khi chỉ tìm bằng chữ hoặc chỉ bằng ID ảnh, bỏ trường này khỏi JSON.
+
+| `image_weight` | Ý nghĩa |
+| --- | --- |
+| 0 | Chỉ dùng chữ như F01. Ảnh tham chiếu có thể xuất hiện trong kết quả |
+| 0.4 | 40% ảnh và 60% chữ |
+| 0.5 | Mặc định khi gửi cả ảnh và chữ nhưng bỏ qua trọng số |
+| 1 | Chỉ dùng ảnh như F02 hoặc F03 |
+
+**Bước 4.** Chọn **F04 - Multiple images and text** để thử với nhiều ảnh. Hệ thống chuẩn hóa vector trung bình của nhóm ảnh trước khi kết hợp với mô tả.
+
+```json
+{
+  "text": "on the beach",
+  "reference_ids": [377575, 149568],
+  "limit": 5
+}
+```
+
+Khi trọng số ảnh lớn hơn 0, mỗi ID tham chiếu được loại khỏi kết quả đúng một lần trước khi phân trang. Trọng số ngoài khoảng 0–1 trả về HTTP 422.

@@ -55,13 +55,19 @@ class SearchRequest(BaseModel):
 
     text: str = ""
     reference_ids: list[StrictInt] = Field(default_factory=list)
+    image_weight: float = Field(
+        default=0.5, ge=0, le=1, strict=True,
+        description="Image share for combined queries only. 0 = text only, 1 = images only.",
+    )
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=24, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_query(self):
-        if bool(self.text) == bool(self.reference_ids):
-            raise ValueError("Provide either text or reference_ids, but not both.")
+        if not self.text and not self.reference_ids:
+            raise ValueError("Provide text, reference_ids, or both.")
+        if "image_weight" in self.model_fields_set and not (self.text and self.reference_ids):
+            raise ValueError("image_weight requires both text and reference_ids.")
         self.reference_ids = list(dict.fromkeys(self.reference_ids))
         return self
 
@@ -70,24 +76,32 @@ SEARCH_EXAMPLES = {
     "F01 - Text": {"value": {"text": "a dog outdoors", "limit": 5}},
     "F02 - Find similar": {"value": {"reference_ids": [377575], "limit": 5}},
     "F03 - Multiple images": {"value": {"reference_ids": [377575, 149568, 90003], "limit": 5}},
+    "F04 - Image and text": {
+        "value": {"text": "on the beach", "reference_ids": [377575], "image_weight": 0.4, "limit": 5}
+    },
+    "F04 - Multiple images and text": {
+        "value": {"text": "on the beach", "reference_ids": [377575, 149568], "limit": 5}
+    },
 }
 
 
 @app.post("/search", responses={404: {"description": "Unknown reference image ID"}})
 def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EXAMPLES)], request: Request):
-    """Search by English text or COCO image IDs. Reference images are excluded."""
+    """Search by text, COCO IDs or both. Exclude reference images when they contribute."""
     retriever = request.app.state.retriever
     start = perf_counter()
     ids = body.reference_ids
     for image_id in ids:
         if image_id not in retriever.row_by_id:
             raise HTTPException(404, f"Unknown reference image ID: {image_id}")
-    total = len(retriever.records) - len(ids)
+    total = len(retriever.records) - (len(ids) if body.image_weight > 0 else 0)
     page = []
     if body.offset < total:
         end = min(body.offset + body.limit, total)
         try:
-            if not ids:
+            if ids and body.text:
+                ranked = retriever.search_combined(body.text, ids, image_weight=body.image_weight, top_k=end)
+            elif not ids:
                 ranked = retriever.search(body.text, top_k=end)
             elif len(ids) == 1:
                 ranked = retriever.find_similar(ids[0], top_k=end)
