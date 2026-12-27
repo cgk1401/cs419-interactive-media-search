@@ -163,3 +163,42 @@ Nhập từng dòng sau tại dấu nhắc `Query`. Mở lại ảnh xem trướ
 | 1 | Chỉ dùng ảnh như F02 hoặc F03 |
 
 Khi trọng số ảnh lớn hơn 0, hệ thống loại ảnh tham chiếu khỏi kết quả. Phép trộn vector tìm ảnh có sẵn trong kho, không chỉnh sửa ảnh gốc.
+
+## 7. Giảm ưu tiên theo từ khóa (F05 · Negative Search)
+
+**Bước 1. Tìm ảnh chó và giảm ưu tiên ảnh có cỏ.** Sau khi kích hoạt môi trường, thêm `--negative` vào lệnh tìm kiếm.
+
+```powershell
+python backend/retrieval.py "a dog" --negative "grass" -k 5 --preview
+```
+
+**Bước 2. Mở kết quả.**
+
+```powershell
+Invoke-Item .\data\f05_preview.jpg
+```
+
+**Bước 3. So sánh trước và sau trong cùng một phiên.**
+
+```powershell
+python backend/retrieval.py -k 5 --preview
+```
+
+Nhập từng dòng tại dấu nhắc `Query` và so sánh cột `Image ID`.
+
+```text
+a dog
+:negative grass
+:clear-negative
+:q
+```
+
+Lệnh `:negative` thay cụm từ âm hiện tại. Lệnh `:clear-negative` khôi phục truy vấn chính và ghi ảnh xem trước vào file F01–F04 tương ứng. Đổi trọng số bằng `:weight` giữ lại từ âm. Bắt đầu truy vấn mới sẽ xóa từ âm.
+
+Có thể dùng F05 với ảnh tham chiếu hoặc kết hợp cả ảnh và chữ. Ví dụ sau ưu tiên chó ở bãi biển và giảm ưu tiên ảnh có người.
+
+```powershell
+python backend/retrieval.py "on the beach" --image-ids 377575 149568 --image-weight 0.4 --negative "people" -k 5 --preview
+```
+
+Hệ thống trừ 0,3 lần vector của cụm từ âm khỏi vector truy vấn chính rồi chuẩn hóa L2. Đây là cách điều chỉnh thứ hạng, nên kết quả vẫn có thể chứa đối tượng muốn tránh.
