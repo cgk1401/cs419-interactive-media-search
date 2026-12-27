@@ -6,3 +6,9 @@ requirements.md
 !/data/.gitkeep
 
 PHASE_PLAN.md
+
+# Local Python environment
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

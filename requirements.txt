@@ -1,0 +1,8 @@
+# Local retrieval and API (Python 3.12, Windows x64)
+numpy==2.4.3
+torch==2.11.0
+transformers==5.4.0
+safetensors==0.7.0
+Pillow==12.1.1
+fastapi==0.135.2
+uvicorn==0.42.0
