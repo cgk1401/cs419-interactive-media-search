@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from .retrieval import DATA_DIR, ImageRetriever
+from .retrieval import DATA_DIR, Feedback, ImageRetriever
 
 
 @asynccontextmanager
@@ -58,6 +58,8 @@ class SearchRequest(BaseModel):
         default="", description="Optional phrase to downrank matching images, not a hard filter."
     )
     reference_ids: list[StrictInt] = Field(default_factory=list)
+    positive_ids: frozenset[StrictInt] = Field(default_factory=frozenset, description="Relevant image IDs")
+    negative_ids: frozenset[StrictInt] = Field(default_factory=frozenset, description="Irrelevant image IDs")
     image_weight: float = Field(
         default=0.5, ge=0, le=1, strict=True,
         description="Image share for combined queries only. 0 = text only, 1 = images only.",
@@ -94,22 +96,37 @@ SEARCH_EXAMPLES = {
             "image_weight": 0.4, "negative_text": "people", "limit": 5,
         }
     },
+    "F06 - Relevance feedback": {
+        "value": {
+            "text": "a blue car", "negative_text": "train",
+            "positive_ids": [263594], "negative_ids": [347544, 534673], "limit": 5,
+        }
+    },
 }
 
 
-@app.post("/search", responses={404: {"description": "Unknown reference image ID"}})
+@app.post("/search", responses={404: {"description": "Unknown reference or feedback image ID"}})
 def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EXAMPLES)], request: Request):
-    """Search by text, COCO IDs or both. Exclude reference images when they contribute."""
+    """Search by text, COCO IDs or both. Send the full feedback selection on each request."""
     retriever = request.app.state.retriever
     start = perf_counter()
     ids = body.reference_ids
-    for image_id in ids:
-        if image_id not in retriever.row_by_id:
-            raise HTTPException(404, f"Unknown reference image ID: {image_id}")
+    try:
+        feedback = Feedback(positive=body.positive_ids, negative=body.negative_ids)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    for group, values in (("reference", ids), ("feedback", feedback.positive | feedback.negative)):
+        for image_id in values:
+            if image_id not in retriever.row_by_id:
+                raise HTTPException(404, f"Unknown {group} image ID: {image_id}")
     total = len(retriever.records) - (len(ids) if body.image_weight > 0 else 0)
     page = []
     if body.offset < total:
-        options = {"top_k": min(body.offset + body.limit, total), "negative_text": body.negative_text}
+        options = {
+            "top_k": min(body.offset + body.limit, total),
+            "negative_text": body.negative_text,
+            "feedback": feedback,
+        }
         try:
             if ids and body.text:
                 ranked = retriever.search_combined(body.text, ids, image_weight=body.image_weight, **options)

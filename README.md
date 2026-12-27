@@ -440,3 +440,32 @@ Bạn cũng có thể thêm `negative_text` vào truy vấn bằng ảnh hoặc 
 ```
 
 Khi chuyển trang, giữ nguyên `negative_text` và chỉ thay `offset`. Gửi riêng `negative_text` mà thiếu cả mô tả chính lẫn ảnh tham chiếu sẽ nhận HTTP 422.
+
+## 16. Tinh chỉnh bằng phản hồi qua API (B04.5)
+
+**Bước 1.** Chạy server theo mục 9. Mở [Swagger UI](http://127.0.0.1:8000/docs), chọn **POST /search → Try it out**. Chọn ví dụ **F05 - Negative text** rồi nhấn **Execute** để xem thứ hạng ban đầu.
+
+**Bước 2.** Chọn **F06 - Relevance feedback** hoặc dán JSON bên dưới. Ví dụ đánh dấu [ô tô 263594](http://127.0.0.1:8000/images/263594) là phù hợp và hai xe buýt [347544](http://127.0.0.1:8000/images/347544), [534673](http://127.0.0.1:8000/images/534673) là chưa phù hợp.
+
+```json
+{
+  "text": "a blue car",
+  "negative_text": "train",
+  "positive_ids": [263594],
+  "negative_ids": [347544, 534673],
+  "offset": 0,
+  "limit": 5
+}
+```
+
+**Bước 3.** Nhấn **Execute** rồi so sánh thứ hạng. Để quay lại F05, đặt cả hai danh sách thành `[]` và giữ nguyên `text` cùng `negative_text`.
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `negative_text` | Cụm từ muốn giảm ưu tiên, áp dụng trước phản hồi |
+| `positive_ids` | ID ảnh được đánh giá phù hợp |
+| `negative_ids` | ID ảnh được đánh giá chưa phù hợp |
+
+Có thể gửi riêng một nhóm hoặc cả hai cùng truy vấn F01–F05. Mỗi request cần gửi đầy đủ lựa chọn hiện tại, kể cả khi chuyển trang. Khi thay đổi đánh giá, đặt lại `offset` về 0.
+
+Mỗi ID chỉ được tính một lần trong nhóm. ID xuất hiện ở cả hai nhóm trả về HTTP 422. ID không tồn tại trả về HTTP 404. Phản hồi thay đổi thứ hạng, không loại ảnh đã đánh giá khỏi kết quả.
