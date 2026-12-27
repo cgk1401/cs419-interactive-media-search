@@ -275,3 +275,34 @@ Chờ dòng `Application startup complete.` rồi giữ cửa sổ này mở. M�
 Bạn cũng có thể mở [Swagger UI](http://127.0.0.1:8000/docs), chọn **GET /health → Try it out → Execute**. B01 chỉ có API kiểm tra trạng thái. Các lệnh tìm kiếm F01–F06 vẫn chạy trong terminal.
 
 **Bước 4. Dừng server** bằng `Ctrl+C` trong cửa sổ đã chạy Uvicorn.
+
+## 10. Duyệt danh sách ảnh (B02)
+
+**Bước 1. Khởi động server** theo mục 9 nếu chưa chạy. Nếu đã bật server, giữ nguyên cửa sổ PowerShell.
+
+**Bước 2. Mở hai trang sau trong trình duyệt.**
+
+- [24 ảnh đầu tiên](http://127.0.0.1:8000/images?offset=0&limit=24)
+- [24 ảnh tiếp theo](http://127.0.0.1:8000/images?offset=24&limit=24)
+
+Trình duyệt hiển thị danh sách JSON. Mỗi phần tử trong `results` có ID ảnh, đường dẫn ảnh gốc (`image_url`) và đường dẫn ảnh thu nhỏ (`thumbnail_url`).
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `offset` | Số ảnh bỏ qua từ đầu danh sách, mặc định 0 |
+| `limit` | Số ảnh tối đa mỗi lần lấy, mặc định 24, cho phép từ 1 đến 100 |
+| `total` | Tổng số ảnh trong chỉ mục |
+| `has_more` | Còn ảnh để tải tiếp hay không |
+
+Khi `has_more` là `true`, cộng số ảnh vừa nhận vào `offset` để lấy trang tiếp theo. Với bộ 5.000 ảnh, [trang cuối](http://127.0.0.1:8000/images?offset=4992&limit=24) còn 8 ảnh.
+
+## 11. Xem ảnh theo ID (B03)
+
+**Bước 1.** Chọn một `id` trong danh sách ở mục 10. Ví dụ ảnh đầu tiên có ID `139`.
+
+**Bước 2.** Mở một trong hai đường dẫn sau. Thay `139` bằng ID khác để xem ảnh tương ứng.
+
+- [Ảnh gốc](http://127.0.0.1:8000/images/139)
+- [Ảnh thu nhỏ](http://127.0.0.1:8000/images/139?size=thumb) giữ nguyên tỷ lệ, mỗi chiều tối đa 320 pixel.
+
+API trả về JPEG trực tiếp. ID không tồn tại trả về HTTP 404. Tham số không hợp lệ như `limit=0` hoặc `size=small` trả về HTTP 422.
