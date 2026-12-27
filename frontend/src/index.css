@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-ink: #142f36;
+  --color-muted: #50686e;
+  --color-brand: #00765f;
+  --color-brand-dark: #005545;
+  --color-mint: #e3f5ef;
+  --color-line: #d5e7e5;
+  --color-favorite: #b92349;
+  --color-negative: #a8362e;
+  --color-sun: #ffcb79;
+  --radius-control: 0.75rem;
+  --radius-photo: 1rem;
+  --radius-panel: 1.5rem;
+  --spacing-control: 2.75rem;
+  --spacing-section: 2rem;
+}
+
+@layer base {
+  body { @apply bg-white font-sans text-ink; }
+  h1 { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
+  h2 { @apply text-xl font-bold tracking-tight sm:text-2xl; }
+  small { @apply text-sm text-muted; }
+  :focus-visible {
+    outline: 3px solid var(--color-brand-dark);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px white;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-control cursor-pointer items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold;
+  }
+  .btn-primary { @apply bg-brand text-white; }
+  .btn-secondary { @apply border border-line bg-white; }
+  .btn-icon { @apply size-control rounded-full bg-white p-0 shadow-sm; }
+
+  @media (hover: hover) {
+    .btn:where(:enabled):hover { @apply bg-mint text-brand-dark; }
+    .btn-primary:where(:enabled):hover { @apply bg-brand-dark text-white; }
+  }
+
+  .btn[aria-pressed="true"], .btn[aria-current="page"] {
+    @apply bg-mint text-brand-dark;
+  }
+  .btn-icon[aria-pressed="true"] { @apply bg-brand text-white; }
+  .btn[data-tone="favorite"][aria-pressed="true"] { @apply bg-white text-favorite; }
+  .btn[data-tone="favorite"][aria-pressed="true"] svg { fill: currentColor; }
+  .btn[data-tone="negative"][aria-pressed="true"] { @apply bg-negative text-white; }
+  .btn:disabled { @apply cursor-not-allowed bg-slate-100 text-slate-500 shadow-none; }
+}
