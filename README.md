@@ -202,3 +202,45 @@ python backend/retrieval.py "on the beach" --image-ids 377575 149568 --image-wei
 ```
 
 Hệ thống trừ 0,3 lần vector của cụm từ âm khỏi vector truy vấn chính rồi chuẩn hóa L2. Đây là cách điều chỉnh thứ hạng, nên kết quả vẫn có thể chứa đối tượng muốn tránh.
+
+## 8. Tinh chỉnh bằng phản hồi (F06 · Relevance Feedback)
+
+**Bước 1. Mở chế độ tìm liên tục** sau khi kích hoạt môi trường.
+
+```powershell
+python backend/retrieval.py -k 5 --preview
+```
+
+**Bước 2. Tìm và đánh giá ảnh.** Nhập từng dòng ở dấu nhắc `Query`. Ví dụ này dùng ID từ COCO val2017 đầy đủ.
+
+```text
+a blue car
+:negative train
+:like 263594
+:dislike 347544 534673
+:refine
+```
+
+Ảnh 263594 là ô tô, hai ảnh còn lại là xe buýt. Khi thử câu khác, chọn ID ở cột `Image ID` của chính lượt tìm đó. Chỉ khi nhập `:refine` thì thứ hạng mới thay đổi.
+
+**Bước 3. So sánh kết quả.** Mở `data/f05_preview.jpg` và `data/f06_preview.jpg` trong File Explorer. Thử tiếp các lệnh sau tại dấu nhắc `Query`.
+
+| Lệnh | Tác dụng |
+| --- | --- |
+| `:like 263594` | Đánh dấu phù hợp. Nhập lại để bỏ chọn |
+| `:dislike 347544 534673` | Đánh dấu chưa phù hợp. Nếu ảnh đã được thích, ảnh sẽ chuyển nhóm |
+| `:refine` | Xếp hạng lại từ truy vấn gốc và các đánh giá hiện tại |
+| `:undo` / `:redo` | Lùi hoặc tiến một bước trong lịch sử phản hồi đã áp dụng của truy vấn hiện tại |
+| `:reset` | Xóa phản hồi, giữ nguyên truy vấn, ảnh tham chiếu, trọng số và từ khóa âm |
+| `:q` | Thoát về PowerShell |
+
+Khi không còn đánh giá, chương trình ghi preview vào file F01–F05 tương ứng. Đổi truy vấn, trọng số hoặc từ khóa âm sẽ bắt đầu lịch sử phản hồi mới.
+
+**Chạy nhanh bằng một lệnh** nếu đã biết các ID cần đánh giá.
+
+```powershell
+python backend/retrieval.py "a blue car" --negative train --like 263594 --dislike 347544 534673 -k 5 --preview
+Invoke-Item .\data\f06_preview.jpg
+```
+
+Rocchio cộng 0,6 lần vector trung bình của nhóm phù hợp và trừ 0,2 lần vector trung bình của nhóm chưa phù hợp, sau đó chuẩn hóa L2. Nhóm trống được bỏ qua. Ảnh đã đánh giá vẫn có thể xuất hiện trong kết quả. F06 dùng được với F01–F05.

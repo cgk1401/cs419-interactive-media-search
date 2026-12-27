@@ -1,12 +1,31 @@
-"""Offline COCO search by text, images or both, with optional negative text (F05)."""
+"""Offline COCO search by text, images or both, with negative text (F05) and feedback (F06)."""
 
 import argparse
 import json
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from time import perf_counter
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
+@dataclass(frozen=True)
+class Feedback:
+    positive: frozenset[int] = frozenset()
+    negative: frozenset[int] = frozenset()
+
+    def __post_init__(self):
+        if self.positive & self.negative:
+            raise ValueError("An image cannot be both liked and disliked.")
+
+    def toggle(self, ids, like):
+        if like:
+            return Feedback(self.positive ^ ids, self.negative - ids)
+        return Feedback(self.positive - ids, self.negative ^ ids)
+
+    def __str__(self):
+        return f"Like {sorted(self.positive)} | Dislike {sorted(self.negative)}"
 
 
 class ImageRetriever:
@@ -54,18 +73,18 @@ class ImageRetriever:
             vector = self.model(**tokens).text_embeds
             return torch.nn.functional.normalize(vector, dim=-1)[0].numpy()
 
-    def search(self, text, top_k=5, *, negative_text=""):
+    def search(self, text, top_k=5, *, negative_text="", feedback=None):
         text = text.strip()
         if not text:
             raise ValueError("Enter a non-empty query.")
-        return self._rank(self.encode_text(text), top_k, negative_text=negative_text)
+        return self._rank(self.encode_text(text), top_k, negative_text=negative_text, feedback=feedback)
 
-    def find_similar(self, image_id, top_k=5, *, negative_text=""):
-        return self.search_images([image_id], top_k, negative_text=negative_text)
+    def find_similar(self, image_id, top_k=5, *, negative_text="", feedback=None):
+        return self.search_images([image_id], top_k, negative_text=negative_text, feedback=feedback)
 
-    def search_images(self, image_ids, top_k=5, *, negative_text=""):
+    def search_images(self, image_ids, top_k=5, *, negative_text="", feedback=None):
         rows = self._reference_rows(image_ids)
-        return self._rank(self._image_vector(rows), top_k, exclude_rows=rows, negative_text=negative_text)
+        return self._rank(self._image_vector(rows), top_k, exclude_rows=rows, negative_text=negative_text, feedback=feedback)
 
     def _reference_rows(self, image_ids):
         # Stable summation order, with one vote per distinct reference.
@@ -89,7 +108,7 @@ class ImageRetriever:
             raise ValueError("The reference vectors cancel out. Choose different images.")
         return mean / norm
 
-    def search_combined(self, text, image_ids, image_weight=0.5, top_k=5, *, negative_text=""):
+    def search_combined(self, text, image_ids, image_weight=0.5, top_k=5, *, negative_text="", feedback=None):
         import numpy as np
 
         text = text.strip()
@@ -99,17 +118,31 @@ class ImageRetriever:
             raise ValueError("Image weight must be between 0 and 1.")
         rows = self._reference_rows(image_ids)
         if image_weight == 0:
-            return self.search(text, top_k, negative_text=negative_text)
+            return self.search(text, top_k, negative_text=negative_text, feedback=feedback)
         image = self._image_vector(rows)
         if image_weight == 1:
-            return self._rank(image, top_k, exclude_rows=rows, negative_text=negative_text)
+            return self._rank(image, top_k, exclude_rows=rows, negative_text=negative_text, feedback=feedback)
         mixed = image_weight * image + (1 - image_weight) * self.encode_text(text)
         norm = np.linalg.norm(mixed)
         if norm < 1e-8:
             raise ValueError("The vectors cancel out. Adjust the image weight.")
-        return self._rank(mixed / norm, top_k, exclude_rows=rows, negative_text=negative_text)
+        return self._rank(mixed / norm, top_k, exclude_rows=rows, negative_text=negative_text, feedback=feedback)
 
-    def _rank(self, query, top_k, exclude_rows=(), negative_text=""):
+    def apply_feedback(self, base, feedback):
+        """Rocchio from the original normalized query, after F05."""
+        import numpy as np
+
+        if not feedback or not (feedback.positive or feedback.negative):
+            return base
+        vector = base.copy()
+        for ids, weight in ((feedback.positive, 0.6), (feedback.negative, -0.2)):
+            if ids:
+                rows = self._reference_rows(ids)
+                vector += weight * self.images[list(rows)].mean(axis=0)
+        norm = np.linalg.norm(vector)
+        return vector / norm if norm > 1e-8 else base
+
+    def _rank(self, query, top_k, exclude_rows=(), negative_text="", feedback=None):
         import numpy as np
 
         if top_k < 1:
@@ -122,6 +155,7 @@ class ImageRetriever:
             if norm < 1e-8:
                 raise ValueError("Choose a different negative description.")
             query = adjusted / norm
+        query = self.apply_feedback(query, feedback)
         # Both sides have unit norm, so the dot product equals cosine similarity.
         scores = self.images @ query
         rows = np.lexsort((self.ids, -scores))
@@ -181,6 +215,8 @@ def main():
     source.add_argument("--image-ids", type=int, nargs="+", help="Space-separated reference IDs")
     parser.add_argument("--image-weight", type=float, help="Image share for combined search (0 to 1, default 0.5)")
     parser.add_argument("--negative", help="Reduce the influence of images matching this description")
+    parser.add_argument("--like", nargs="+", type=int, help="Relevant COCO IDs")
+    parser.add_argument("--dislike", nargs="+", type=int, help="Irrelevant COCO IDs")
     parser.add_argument("-k", "--top-k", type=int, default=5)
     parser.add_argument("--preview", action="store_true",
                         help="Save up to 20 results to data/fXX_preview.jpg")
@@ -196,15 +232,28 @@ def main():
     interactive = args.query is None and args.image_id is None and args.image_ids is None
     if args.negative is not None and (interactive or not args.negative.strip()):
         parser.error("--negative needs a non-empty phrase and a main text or image query.")
+    if interactive and (args.like or args.dislike):
+        parser.error("Feedback requires a main text or image query.")
+    try:
+        initial = Feedback(frozenset(args.like or []), frozenset(args.dislike or []))
+    except ValueError as exc:
+        parser.error(str(exc))
     print("Loading image index...", flush=True)
     retriever = ImageRetriever()
     print(f"Ready: {len(retriever.records)} images.")
     last_search = None
+    # Keep draft selections separate from the history of applied rankings.
+    draft = Feedback()
+    history = [draft]
+    position = 0
     if interactive:
         print("Enter text, :similar 377575, :multi 377575 149568 90003, or :q to quit.")
         print("Combine: :combine 377575 149568 | on the beach   Adjust: :weight 0.3")
         print("Reduce matches: :negative cat   Restore: :clear-negative")
+        print("Feedback: :like 263594, :dislike 347544 534673, :refine, :reset, :undo, :redo")
     while True:
+        feedback = initial
+        action = None
         query = args.query
         image_id = args.image_id
         image_ids = args.image_ids
@@ -221,7 +270,34 @@ def main():
             if not query:
                 continue
             command, *values = query.split()
-            if command in (":negative", ":clear-negative"):
+            if command in (":like", ":dislike", ":refine", ":reset", ":undo", ":redo"):
+                if last_search is None:
+                    print("Run a text or image search first.")
+                    continue
+                if command in (":like", ":dislike"):
+                    try:
+                        selected = frozenset(map(int, values))
+                        retriever._reference_rows(selected)
+                    except ValueError as exc:
+                        print(exc)
+                        continue
+                    draft = draft.toggle(selected, command == ":like")
+                    print(f"{draft} | Type :refine to apply.")
+                    continue
+                if values:
+                    print(f"Usage: {command}")
+                    continue
+                action = command
+                query, image_id, image_ids, weight, negative = last_search
+                if action in (":undo", ":redo"):
+                    target = position + (-1 if action == ":undo" else 1)
+                    if not 0 <= target < len(history):
+                        print("No more feedback history in this search.")
+                        continue
+                    feedback = history[target]
+                else:
+                    feedback = draft if action == ":refine" else Feedback()
+            elif command in (":negative", ":clear-negative"):
                 if last_search is None:
                     print("Run a text or image search first.")
                     continue
@@ -271,17 +347,17 @@ def main():
         try:
             if query is not None and (image_ids or image_id is not None):
                 feature, ids = "f04", list(dict.fromkeys(image_ids or [image_id]))
-                results = retriever.search_combined(query, ids, weight, args.top_k, negative_text=negative)
+                results = retriever.search_combined(query, ids, weight, args.top_k, negative_text=negative, feedback=feedback)
                 image_id, image_ids = None, ids
                 caption = f"Image {weight:.0%} / Text {1-weight:.0%} | {query}"
             elif image_ids is not None:
-                results = retriever.search_images(image_ids, args.top_k, negative_text=negative)
+                results = retriever.search_images(image_ids, args.top_k, negative_text=negative, feedback=feedback)
                 feature, ids = "f03", list(dict.fromkeys(image_ids))
             elif image_id is not None:
-                results = retriever.find_similar(image_id, args.top_k, negative_text=negative)
+                results = retriever.find_similar(image_id, args.top_k, negative_text=negative, feedback=feedback)
                 feature, ids = "f02", [image_id]
             else:
-                results = retriever.search(query, args.top_k, negative_text=negative)
+                results = retriever.search(query, args.top_k, negative_text=negative, feedback=feedback)
                 feature, ids = "f01", []
         except ValueError as exc:
             if not interactive:
@@ -289,10 +365,21 @@ def main():
             print(exc)
             continue
         print(f"Search: {(perf_counter() - start) * 1000:.1f} ms")
+        if action is None:
+            history, position = [feedback], 0
+        elif action in (":undo", ":redo"):
+            position = target
+        elif feedback != history[position]:
+            history[position + 1:] = [feedback]
+            position += 1
+        draft = feedback
         last_search = query, image_id, image_ids, weight, negative
         if negative:
             feature = "f05"
             caption = f"Reduce: {negative} | {caption or query or 'Image search'}"
+        if feedback.positive or feedback.negative:
+            feature = "f06"
+            caption = f"{feedback} | {caption or query or 'Image search'}"
         if caption:
             print(caption)
         print("Rank  Image ID  Cosine  Path")
