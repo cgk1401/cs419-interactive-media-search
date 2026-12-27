@@ -403,3 +403,40 @@ Nếu cả `text` và `reference_ids` đều trống, API trả về HTTP 422. I
 ```
 
 Khi trọng số ảnh lớn hơn 0, mỗi ID tham chiếu được loại khỏi kết quả đúng một lần trước khi phân trang. Trọng số ngoài khoảng 0–1 trả về HTTP 422.
+
+## 15. Giảm ưu tiên theo từ khóa qua API (B04.4)
+
+**Bước 1.** Chạy server theo mục 9, mở [Swagger UI](http://127.0.0.1:8000/docs) rồi chọn **POST /search → Try it out**. Dán truy vấn sau và nhấn **Execute**. Ghi lại ID của hai ảnh đầu.
+
+```json
+{
+  "text": "a blue car",
+  "limit": 5
+}
+```
+
+**Bước 2.** Chọn ví dụ **F05 - Negative text** hoặc thay nội dung bằng mẫu sau rồi nhấn **Execute**.
+
+```json
+{
+  "text": "a blue car",
+  "negative_text": "train",
+  "limit": 5
+}
+```
+
+**Bước 3.** So sánh thứ hạng. Thử tăng `limit` lên 20 để tìm lại hai ảnh tàu. Trường `negative_text` làm giảm ưu tiên ảnh liên quan đến cụm từ này nên `total` vẫn giữ nguyên. Xóa trường này hoặc đặt thành chuỗi rỗng để khôi phục kết quả ban đầu.
+
+Bạn cũng có thể thêm `negative_text` vào truy vấn bằng ảnh hoặc truy vấn kết hợp. Ví dụ **F05 - Combined search with negative text** dùng hai ảnh chó và giảm ưu tiên ảnh có người.
+
+```json
+{
+  "reference_ids": [377575, 149568],
+  "text": "on the beach",
+  "image_weight": 0.4,
+  "negative_text": "people",
+  "limit": 5
+}
+```
+
+Khi chuyển trang, giữ nguyên `negative_text` và chỉ thay `offset`. Gửi riêng `negative_text` mà thiếu cả mô tả chính lẫn ảnh tham chiếu sẽ nhận HTTP 422.

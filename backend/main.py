@@ -54,6 +54,9 @@ class SearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     text: str = ""
+    negative_text: str = Field(
+        default="", description="Optional phrase to downrank matching images, not a hard filter."
+    )
     reference_ids: list[StrictInt] = Field(default_factory=list)
     image_weight: float = Field(
         default=0.5, ge=0, le=1, strict=True,
@@ -82,6 +85,15 @@ SEARCH_EXAMPLES = {
     "F04 - Multiple images and text": {
         "value": {"text": "on the beach", "reference_ids": [377575, 149568], "limit": 5}
     },
+    "F05 - Negative text": {
+        "value": {"text": "a blue car", "negative_text": "train", "limit": 5}
+    },
+    "F05 - Combined search with negative text": {
+        "value": {
+            "text": "on the beach", "reference_ids": [377575, 149568],
+            "image_weight": 0.4, "negative_text": "people", "limit": 5,
+        }
+    },
 }
 
 
@@ -97,16 +109,16 @@ def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EX
     total = len(retriever.records) - (len(ids) if body.image_weight > 0 else 0)
     page = []
     if body.offset < total:
-        end = min(body.offset + body.limit, total)
+        options = {"top_k": min(body.offset + body.limit, total), "negative_text": body.negative_text}
         try:
             if ids and body.text:
-                ranked = retriever.search_combined(body.text, ids, image_weight=body.image_weight, top_k=end)
+                ranked = retriever.search_combined(body.text, ids, image_weight=body.image_weight, **options)
             elif not ids:
-                ranked = retriever.search(body.text, top_k=end)
+                ranked = retriever.search(body.text, **options)
             elif len(ids) == 1:
-                ranked = retriever.find_similar(ids[0], top_k=end)
+                ranked = retriever.find_similar(ids[0], **options)
             else:
-                ranked = retriever.search_images(ids, top_k=end)
+                ranked = retriever.search_images(ids, **options)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         page = ranked[body.offset:]
