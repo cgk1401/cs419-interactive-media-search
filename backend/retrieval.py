@@ -1,4 +1,4 @@
-"""Offline COCO search by text (F01), one image (F02) or multiple images (F03)."""
+"""Offline COCO search by text (F01), images (F02/F03) or both (F04)."""
 
 import argparse
 import json
@@ -64,26 +64,50 @@ class ImageRetriever:
         return self.search_images([image_id], top_k)
 
     def search_images(self, image_ids, top_k=5):
-        import numpy as np
+        rows = self._reference_rows(image_ids)
+        return self._rank(self._image_vector(rows), top_k, exclude_rows=rows)
 
+    def _reference_rows(self, image_ids):
         # Stable summation order, with one vote per distinct reference.
         ids = sorted(set(image_ids))
         if not ids:
             raise ValueError("Select at least one image ID.")
         try:
-            rows = [self.row_by_id[i] for i in ids]
+            return tuple(self.row_by_id[i] for i in ids)
         except KeyError as exc:
             raise ValueError(f"Unknown image ID {exc.args[0]}. Use an Image ID from the results.") from None
 
+    @lru_cache(maxsize=32)
+    def _image_vector(self, rows):
+        import numpy as np
+
         if len(rows) == 1:
-            query = self.images[rows[0]]
-        else:
-            mean = self.images[rows].mean(axis=0)
-            norm = np.linalg.norm(mean)
-            if norm < 1e-8:
-                raise ValueError("The reference vectors cancel out. Choose different images.")
-            query = mean / norm
-        return self._rank(query, top_k, exclude_rows=rows)
+            return self.images[rows[0]]
+        mean = self.images[list(rows)].mean(axis=0)
+        norm = np.linalg.norm(mean)
+        if norm < 1e-8:
+            raise ValueError("The reference vectors cancel out. Choose different images.")
+        return mean / norm
+
+    def search_combined(self, text, image_ids, image_weight=0.5, top_k=5):
+        import numpy as np
+
+        text = text.strip()
+        if not text:
+            raise ValueError("Enter a non-empty description.")
+        if not 0 <= image_weight <= 1:
+            raise ValueError("Image weight must be between 0 and 1.")
+        rows = self._reference_rows(image_ids)
+        if image_weight == 0:
+            return self.search(text, top_k)
+        image = self._image_vector(rows)
+        if image_weight == 1:
+            return self._rank(image, top_k, exclude_rows=rows)
+        mixed = image_weight * image + (1 - image_weight) * self.encode_text(text)
+        norm = np.linalg.norm(mixed)
+        if norm < 1e-8:
+            raise ValueError("The vectors cancel out. Adjust the image weight.")
+        return self._rank(mixed / norm, top_k, exclude_rows=rows)
 
     def _rank(self, query, top_k, exclude_rows=()):
         import numpy as np
@@ -98,7 +122,7 @@ class ImageRetriever:
         return [dict(self.records[j], score=float(scores[j])) for j in rows[:top_k]]
 
 
-def save_preview(results, folder, references=(), feature="f01"):
+def save_preview(results, folder, references=(), feature="f01", caption=None):
     from PIL import Image, ImageDraw, ImageOps
 
     items = results[:20]
@@ -126,6 +150,16 @@ def save_preview(results, folder, references=(), feature="f01"):
                 thumb = ImageOps.contain(image, (214, 172))
                 sheet.paste(thumb, (cx - thumb.width // 2, y + 5))
             draw.text((cx, y + 193), f"Reference ID {ref['id']}", anchor="mm", fill="white")
+    if caption:
+        grid = sheet
+        sheet = Image.new("RGB", (grid.width, grid.height + 34), "#172033")
+        sheet.paste(grid, (0, 34))
+        draw = ImageDraw.Draw(sheet)
+        # Keep long descriptions inside the preview.
+        label = caption[:160]
+        while draw.textlength(label) > sheet.width - 32:
+            label = label[:-1]
+        draw.text((10, 10), label + ("..." if label != caption else ""), fill="white")
     path = folder / f"{feature}_preview.jpg"
     sheet.save(path, quality=92)
     print(f"Preview (first {len(items)}): {path}")
@@ -133,27 +167,37 @@ def save_preview(results, folder, references=(), feature="f01"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("query", nargs="?", help="English description, before --image-ids")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("query", nargs="?", help="English text, omit for interactive mode")
     source.add_argument("--image-id", type=int, help="Find similar images by COCO ID")
     source.add_argument("--image-ids", type=int, nargs="+", help="Space-separated reference IDs")
+    parser.add_argument("--image-weight", type=float, help="Image share for combined search (0 to 1, default 0.5)")
     parser.add_argument("-k", "--top-k", type=int, default=5)
     parser.add_argument("--preview", action="store_true",
-                        help="Save up to 20 results to data/f01_preview.jpg, f02_preview.jpg or f03_preview.jpg")
+                        help="Save up to 20 results to data/fXX_preview.jpg")
     args = parser.parse_args()
     if args.top_k < 1 or (args.query is not None and not args.query.strip()):
         parser.error("Use a non-empty query and a positive --top-k.")
+    if args.image_weight is not None:
+        if args.query is None or (args.image_id is None and not args.image_ids):
+            parser.error("--image-weight requires text and at least one reference image.")
+        if not 0 <= args.image_weight <= 1:
+            parser.error("--image-weight must be between 0 and 1.")
 
     print("Loading image index...", flush=True)
     retriever = ImageRetriever()
     print(f"Ready: {len(retriever.records)} images.")
     interactive = args.query is None and args.image_id is None and args.image_ids is None
+    last_combined = None
     if interactive:
         print("Enter text, :similar 377575, :multi 377575 149568 90003, or :q to quit.")
+        print("Combine: :combine 377575 149568 | on the beach   Adjust: :weight 0.3")
     while True:
         query = args.query
         image_id = args.image_id
         image_ids = args.image_ids
+        weight = 0.5 if args.image_weight is None else args.image_weight
+        caption = None
         if interactive:
             try:
                 query = input("Query (type :q to quit)> ").strip()
@@ -164,7 +208,30 @@ def main():
             if not query:
                 continue
             command, *values = query.split()
-            if command in (":similar", ":multi"):
+            if command == ":combine":
+                left, _, query = query.partition("|")
+                try:
+                    image_ids = list(map(int, left.split()[1:]))
+                    if not image_ids or not query.strip():
+                        raise ValueError
+                    query = query.strip()
+                except ValueError:
+                    print("Usage: :combine 377575 149568 | on the beach")
+                    continue
+            elif command == ":weight":
+                if last_combined is None:
+                    print("Run :combine first.")
+                    continue
+                try:
+                    weight = float(values[0])
+                    if len(values) != 1 or not 0 <= weight <= 1:
+                        raise ValueError
+                except (ValueError, IndexError):
+                    print("Usage: :weight 0.3 (between 0 and 1)")
+                    continue
+                query, image_ids = last_combined
+            elif command in (":similar", ":multi"):
+                query = None
                 try:
                     if command == ":similar" and len(values) == 1:
                         image_id = int(values[0])
@@ -175,12 +242,17 @@ def main():
                 except ValueError:
                     print("Usage: :similar 377575 or :multi 377575 149568 90003")
                     continue
-        if image_id is None and image_ids is None and retriever.model is None:
+        if query is not None and weight < 1 and retriever.model is None:
             print("Loading local CLIP text encoder on CPU...", flush=True)
             retriever.load_text_encoder()
         start = perf_counter()
         try:
-            if image_ids is not None:
+            if query is not None and (image_ids or image_id is not None):
+                feature, ids = "f04", list(dict.fromkeys(image_ids or [image_id]))
+                results = retriever.search_combined(query, ids, weight, args.top_k)
+                last_combined = query, ids
+                caption = f"Image {weight:.0%} / Text {1-weight:.0%} | {query}"
+            elif image_ids is not None:
                 results = retriever.search_images(image_ids, args.top_k)
                 feature, ids = "f03", list(dict.fromkeys(image_ids))
             elif image_id is not None:
@@ -195,6 +267,10 @@ def main():
             print(exc)
             continue
         print(f"Search: {(perf_counter() - start) * 1000:.1f} ms")
+        if caption:
+            print(caption)
+        else:
+            last_combined = None
         print("Rank  Image ID  Cosine  Path")
         for rank, item in enumerate(results, 1):
             print(f"{rank:>4}  {item['id']:>8}  {item['score']:.4f}  data/{item['path']}")
@@ -202,7 +278,7 @@ def main():
             refs = [retriever.records[retriever.row_by_id[i]] for i in ids[:20]]
             if len(ids) > len(refs):
                 print(f"Showing first 20 of {len(ids)} references. All were used for search.")
-            save_preview(results, retriever.data_dir, refs, feature)
+            save_preview(results, retriever.data_dir, refs, feature, caption)
         if not interactive:
             break
 

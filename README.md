@@ -119,3 +119,47 @@ Invoke-Item .\data\f03_preview.jpg
 ```
 
 Phần nền tối hiển thị ảnh tham chiếu, phần nền trắng hiển thị kết quả. Mỗi phần hiển thị tối đa 20 ảnh. Hệ thống lấy trung bình các vector ảnh tham chiếu, chuẩn hóa L2 rồi xếp hạng theo cosine similarity. Mỗi ID chỉ đóng góp một lần. Các ảnh đã chọn không xuất hiện trong kết quả. Nếu chỉ chọn một ID, thứ hạng giống F02.
+
+## 6. Tìm bằng ảnh và mô tả (F04 · Combined Search)
+
+**Bước 1. Chọn ảnh và thêm mô tả.** Sau khi kích hoạt môi trường, thử tìm ảnh gần với ảnh chó có ID `377575` và mô tả “on the beach”.
+
+```powershell
+python backend/retrieval.py "on the beach" --image-id 377575 --image-weight 0.4 -k 5 --preview
+```
+
+Để dùng nhiều ảnh, đặt mô tả trước `--image-ids` và cách các ID bằng dấu cách.
+
+```powershell
+python backend/retrieval.py "on the beach" --image-ids 377575 149568 --image-weight 0.4 -k 5 --preview
+```
+
+**Bước 2. Xem kết quả.** Mỗi lần chạy với `--preview` sẽ thay ảnh xem trước của F04.
+
+```powershell
+Invoke-Item .\data\f04_preview.jpg
+```
+
+**Bước 3. Thử thay đổi trọng số** mà không nạp lại model. Mở chế độ tìm liên tục.
+
+```powershell
+python backend/retrieval.py -k 5 --preview
+```
+
+Nhập từng dòng sau tại dấu nhắc `Query`. Mở lại ảnh xem trước sau mỗi lần đổi trọng số để so sánh.
+
+```text
+:combine 377575 149568 | on the beach
+:weight 0.25
+:weight 0.75
+:q
+```
+
+| Trọng số ảnh | Kết quả |
+| --- | --- |
+| 0 | Chỉ dùng chữ như F01. Ảnh tham chiếu có thể xuất hiện trong kết quả. |
+| 0.4 | 40% ảnh và 60% chữ |
+| 0.5 | Cân bằng ảnh và chữ, mặc định khi không chỉ định trọng số |
+| 1 | Chỉ dùng ảnh như F02 hoặc F03 |
+
+Khi trọng số ảnh lớn hơn 0, hệ thống loại ảnh tham chiếu khỏi kết quả. Phép trộn vector tìm ảnh có sẵn trong kho, không chỉnh sửa ảnh gốc.
