@@ -1,50 +1,77 @@
-# cs419-interactive-media-search
+# CS419 · Tìm kiếm ảnh bằng văn bản
 
-## Local setup (Windows PowerShell)
+Nhập mô tả tiếng Anh để tìm ảnh trong bộ COCO 2017 Validation. Chương trình dùng CLIP và chạy trên CPU.
 
-Use Python 3.12 (64-bit). Run these commands from the project root. The first installation requires internet access. The retrieval pipeline runs on CPU.
+Mở **PowerShell** tại thư mục chứa `README.md`. Nếu đã có môi trường `.venv`, thư viện và dữ liệu, [chuyển thẳng đến phần 2](#chay).
+
+## 1. Cài đặt lần đầu
+
+**Bước 1. Tạo môi trường ảo** bằng Python 3.12 (64-bit).
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip check
 ```
 
-If the Python launcher cannot find 3.12, use `uv venv --python 3.12 --seed .venv` for the first command, or use the full path to a Python 3.12 executable. Skip environment creation if the project already has a working `.venv`.
-
-Activation is optional. To use `python` directly in the current PowerShell session, run `.\.venv\Scripts\Activate.ps1`. In VS Code, select `.venv\Scripts\python.exe` as the interpreter.
-
-## Prepare the data
-
-Run [precompute_coco.ipynb](notebooks/precompute_coco.ipynb) in Google Colab with its own installation cell. Skip this step if you already have the exported files. Extract both `coco_data.zip` and `clip_text.zip` into the project root. The ZIP files already include the `data/` prefix.
-
-The local app uses `data/images/`, `data/embeddings.npy`, `data/metadata.json`, `data/manifest.json` and `data/text_encoder/`. Keep these files and `.venv/` out of Git.
-
-## Verify offline retrieval
-
-Run this check against the full COCO val2017 export. It prints the highest-ranked image for an English query without downloading a model.
+Nếu lệnh trên không tìm thấy Python 3.12 và máy đã cài uv, dùng lệnh sau để thay thế.
 
 ```powershell
-@'
-import json
-from pathlib import Path
-import numpy as np
-import torch
-from transformers import CLIPTextModelWithProjection, CLIPTokenizer
-
-data = Path("data")
-model_dir = data / "text_encoder"
-tokenizer = CLIPTokenizer.from_pretrained(model_dir, local_files_only=True)
-model = CLIPTextModelWithProjection.from_pretrained(model_dir, local_files_only=True).eval()
-images = np.load(data / "embeddings.npy", allow_pickle=False)
-records = json.loads((data / "metadata.json").read_text(encoding="utf-8"))
-assert images.shape == (len(records), 512)
-with torch.inference_mode():
-    tokens = tokenizer("a dog outdoors", return_tensors="pt")
-    query = torch.nn.functional.normalize(model(**tokens).text_embeds, dim=-1)
-    row = int(np.argmax(images @ query[0].numpy()))
-path = data / records[row]["path"]
-assert path.is_file()
-print(path)
-'@ | .\.venv\Scripts\python.exe -
+uv venv --python 3.12 --seed .venv
 ```
+
+**Bước 2. Kích hoạt môi trường ảo.**
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Khi thấy `(.venv)` ở đầu dòng lệnh, bạn có thể dùng `python` và `pip` trong môi trường này.
+
+**Bước 3. Cài thư viện.** Lần đầu cần kết nối Internet.
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+**Bước 4. Chuẩn bị dữ liệu.** Bỏ qua bước này nếu đã có đủ ảnh, embedding và model trong `data/`.
+
+1. Mở [precompute_coco.ipynb](notebooks/precompute_coco.ipynb) trên Google Colab và chạy tất cả các ô nếu chưa có hai file ZIP.
+2. Tải `coco_data.zip` và `clip_text.zip` về máy.
+3. Giải nén cả hai vào thư mục chứa `README.md`. Hai file ZIP đã có sẵn thư mục `data/` bên trong.
+
+Sau khi giải nén, kiểm tra trong `data/` có hai thư mục `images/`, `text_encoder/` và ba file `embeddings.npy`, `metadata.json`, `manifest.json`.
+
+<a id="chay"></a>
+
+## 2. Chạy tìm kiếm (F01)
+
+**Bước 1. Kích hoạt môi trường ảo** mỗi khi mở PowerShell mới. Nếu đã thấy `(.venv)`, chuyển sang bước 2.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+**Bước 2. Nhập câu tìm kiếm.** Thay `"a dog outdoors"` bằng mô tả của bạn và thay `5` bằng số ảnh muốn tìm.
+
+```powershell
+python backend/retrieval.py "a dog outdoors" --top-k 5 --preview
+```
+
+Terminal sẽ hiển thị thứ hạng, ID ảnh, điểm tương đồng và đường dẫn ảnh. Với bộ 5.000 ảnh, câu mẫu trên cho kết quả đầu tiên là ảnh có ID `377575`.
+
+**Bước 3. Mở ảnh kết quả.**
+
+```powershell
+Invoke-Item .\data\f01_preview.jpg
+```
+
+Tùy chọn `--preview` tạo ảnh tổng hợp tối đa 20 kết quả đầu tiên. Mỗi lần tìm mới có `--preview` sẽ ghi đè file này.
+
+## 3. Tìm nhiều lần liên tiếp (tùy chọn)
+
+Sau khi kích hoạt môi trường, chạy lệnh sau để chỉ nạp model một lần.
+
+```powershell
+python backend/retrieval.py -k 10 --preview
+```
+
+Khi thấy `Query (type :q to quit)>`, nhập một câu như `a red car` rồi nhấn Enter. Mở lại `data/f01_preview.jpg` trong File Explorer để xem kết quả mới nhất. Nhập `:q` rồi nhấn Enter để thoát.
