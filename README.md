@@ -155,12 +155,12 @@ Nhập từng dòng sau tại dấu nhắc `Query`. Mở lại ảnh xem trướ
 :q
 ```
 
-| Trọng số ảnh | Kết quả |
-| --- | --- |
-| 0 | Chỉ dùng chữ như F01. Ảnh tham chiếu có thể xuất hiện trong kết quả. |
-| 0.4 | 40% ảnh và 60% chữ |
-| 0.5 | Cân bằng ảnh và chữ, mặc định khi không chỉ định trọng số |
-| 1 | Chỉ dùng ảnh như F02 hoặc F03 |
+| Trọng số ảnh | Kết quả                                                                        |
+| --------------- | -------------------------------------------------------------------------------- |
+| 0               | Chỉ dùng chữ như F01. Ảnh tham chiếu có thể xuất hiện trong kết quả. |
+| 0.4             | 40% ảnh và 60% chữ                                                            |
+| 0.5             | Cân bằng ảnh và chữ, mặc định khi không chỉ định trọng số          |
+| 1               | Chỉ dùng ảnh như F02 hoặc F03                                               |
 
 Khi trọng số ảnh lớn hơn 0, hệ thống loại ảnh tham chiếu khỏi kết quả. Phép trộn vector tìm ảnh có sẵn trong kho, không chỉnh sửa ảnh gốc.
 
@@ -225,14 +225,14 @@ a blue car
 
 **Bước 3. So sánh kết quả.** Mở `data/f05_preview.jpg` và `data/f06_preview.jpg` trong File Explorer. Thử tiếp các lệnh sau tại dấu nhắc `Query`.
 
-| Lệnh | Tác dụng |
-| --- | --- |
-| `:like 263594` | Đánh dấu phù hợp. Nhập lại để bỏ chọn |
-| `:dislike 347544 534673` | Đánh dấu chưa phù hợp. Nếu ảnh đã được thích, ảnh sẽ chuyển nhóm |
-| `:refine` | Xếp hạng lại từ truy vấn gốc và các đánh giá hiện tại |
-| `:undo` / `:redo` | Lùi hoặc tiến một bước trong lịch sử phản hồi đã áp dụng của truy vấn hiện tại |
-| `:reset` | Xóa phản hồi, giữ nguyên truy vấn, ảnh tham chiếu, trọng số và từ khóa âm |
-| `:q` | Thoát về PowerShell |
+| Lệnh                      | Tác dụng                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `:like 263594`           | Đánh dấu phù hợp. Nhập lại để bỏ chọn                                                 |
+| `:dislike 347544 534673` | Đánh dấu chưa phù hợp. Nếu ảnh đã được thích, ảnh sẽ chuyển nhóm               |
+| `:refine`                | Xếp hạng lại từ truy vấn gốc và các đánh giá hiện tại                               |
+| `:undo` / `:redo`      | Lùi hoặc tiến một bước trong lịch sử phản hồi đã áp dụng của truy vấn hiện tại |
+| `:reset`                 | Xóa phản hồi, giữ nguyên truy vấn, ảnh tham chiếu, trọng số và từ khóa âm          |
+| `:q`                     | Thoát về PowerShell                                                                            |
 
 Khi không còn đánh giá, chương trình ghi preview vào file F01–F05 tương ứng. Đổi truy vấn, trọng số hoặc từ khóa âm sẽ bắt đầu lịch sử phản hồi mới.
 
@@ -244,3 +244,34 @@ Invoke-Item .\data\f06_preview.jpg
 ```
 
 Rocchio cộng 0,6 lần vector trung bình của nhóm phù hợp và trừ 0,2 lần vector trung bình của nhóm chưa phù hợp, sau đó chuẩn hóa L2. Nhóm trống được bỏ qua. Ảnh đã đánh giá vẫn có thể xuất hiện trong kết quả. F06 dùng được với F01–F05.
+
+## 9. Khởi động backend và kiểm tra trạng thái (B01)
+
+**Bước 1. Kích hoạt môi trường ảo** trong PowerShell tại thư mục gốc project. Nếu đã thấy `(.venv)`, chuyển sang bước 2.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+**Bước 2. Chạy server FastAPI.**
+
+```powershell
+python -m uvicorn backend.main:app --reload
+```
+
+Chờ dòng `Application startup complete.` rồi giữ cửa sổ này mở. Mỗi lần khởi động hoặc tự tải lại sau khi sửa code, server nạp Text Encoder và chỉ mục ảnh một lần.
+
+**Bước 3. Kiểm tra trên trình duyệt.** Mở [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health). Với bộ COCO val2017 đầy đủ, kết quả dự kiến là
+
+```json
+{
+  "status": "ok",
+  "model": "openai/clip-vit-base-patch32",
+  "device": "cpu",
+  "total_images": 5000
+}
+```
+
+Bạn cũng có thể mở [Swagger UI](http://127.0.0.1:8000/docs), chọn **GET /health → Try it out → Execute**. B01 chỉ có API kiểm tra trạng thái. Các lệnh tìm kiếm F01–F06 vẫn chạy trong terminal.
+
+**Bước 4. Dừng server** bằng `Ctrl+C` trong cửa sổ đã chạy Uvicorn.
