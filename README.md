@@ -95,3 +95,27 @@ Invoke-Item .\data\f02_preview.jpg
 ```
 
 Ảnh tham chiếu nằm ở trên để so sánh. Các ảnh bên dưới được xếp theo độ tương đồng giảm dần và không bao gồm ảnh tham chiếu. F02 dùng vector đã có trong kho, không cần nạp model khi chạy riêng.
+
+## 5. Tìm bằng nhiều ảnh (F03 · Multi-Image Search)
+
+**Bước 1. Chọn các ảnh tham chiếu.** Lấy các số ở cột `Image ID` từ F01 hoặc F02. Ví dụ dưới đây dùng ba ảnh chó.
+
+**Bước 2. Tìm 5 ảnh gần với cả nhóm.** Sau khi kích hoạt môi trường, nhập các ID cách nhau bằng dấu cách.
+
+```powershell
+python backend/retrieval.py --image-ids 377575 149568 90003 --top-k 5 --preview
+```
+
+Nếu đang ở chế độ tìm liên tục, nhập trực tiếp tại dòng `Query`.
+
+```text
+:multi 377575 149568 90003
+```
+
+**Bước 3. Mở ảnh kết quả.**
+
+```powershell
+Invoke-Item .\data\f03_preview.jpg
+```
+
+Phần nền tối hiển thị ảnh tham chiếu, phần nền trắng hiển thị kết quả. Mỗi phần hiển thị tối đa 20 ảnh. Hệ thống lấy trung bình các vector ảnh tham chiếu, chuẩn hóa L2 rồi xếp hạng theo cosine similarity. Mỗi ID chỉ đóng góp một lần. Các ảnh đã chọn không xuất hiện trong kết quả. Nếu chỉ chọn một ID, thứ hạng giống F02.

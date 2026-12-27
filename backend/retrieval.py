@@ -1,4 +1,4 @@
-"""Offline COCO search by text (F01) or image ID (F02)."""
+"""Offline COCO search by text (F01), one image (F02) or multiple images (F03)."""
 
 import argparse
 import json
@@ -61,12 +61,31 @@ class ImageRetriever:
         return self._rank(self.encode_text(text), top_k)
 
     def find_similar(self, image_id, top_k=5):
-        row = self.row_by_id.get(image_id)
-        if row is None:
-            raise ValueError(f"Unknown image ID {image_id}. Use an Image ID from the results.")
-        return self._rank(self.images[row], top_k, exclude_row=row)
+        return self.search_images([image_id], top_k)
 
-    def _rank(self, query, top_k, exclude_row=None):
+    def search_images(self, image_ids, top_k=5):
+        import numpy as np
+
+        # Stable summation order, with one vote per distinct reference.
+        ids = sorted(set(image_ids))
+        if not ids:
+            raise ValueError("Select at least one image ID.")
+        try:
+            rows = [self.row_by_id[i] for i in ids]
+        except KeyError as exc:
+            raise ValueError(f"Unknown image ID {exc.args[0]}. Use an Image ID from the results.") from None
+
+        if len(rows) == 1:
+            query = self.images[rows[0]]
+        else:
+            mean = self.images[rows].mean(axis=0)
+            norm = np.linalg.norm(mean)
+            if norm < 1e-8:
+                raise ValueError("The reference vectors cancel out. Choose different images.")
+            query = mean / norm
+        return self._rank(query, top_k, exclude_rows=rows)
+
+    def _rank(self, query, top_k, exclude_rows=()):
         import numpy as np
 
         if top_k < 1:
@@ -74,16 +93,16 @@ class ImageRetriever:
         # Both sides have unit norm, so the dot product equals cosine similarity.
         scores = self.images @ query
         rows = np.lexsort((self.ids, -scores))
-        if exclude_row is not None:
-            rows = rows[rows != exclude_row]
+        if exclude_rows:
+            rows = rows[~np.isin(rows, exclude_rows)]
         return [dict(self.records[j], score=float(scores[j])) for j in rows[:top_k]]
 
 
-def save_preview(results, folder, reference=None):
+def save_preview(results, folder, references=(), feature="f01"):
     from PIL import Image, ImageDraw, ImageOps
 
     items = results[:20]
-    cols = max(1, min(5, len(items)))
+    cols = min(5, max(1, len(items), len(references)))
     sheet = Image.new("RGB", (cols * 220, ((len(items) + cols - 1) // cols) * 200), "white")
     draw = ImageDraw.Draw(sheet)
     for i, item in enumerate(items):
@@ -92,16 +111,22 @@ def save_preview(results, folder, reference=None):
             thumb = ImageOps.contain(image, (214, 168))
             sheet.paste(thumb, (x + (220 - thumb.width) // 2, y + (168 - thumb.height) // 2))
         draw.text((x + 5, y + 174), f"#{i+1}   ID {item['id']}   {item['score']:.4f}", fill="black")
-    if reference is not None:
+    if references:
         grid = sheet
-        sheet = Image.new("RGB", (grid.width, grid.height + 210), "#172033")
-        sheet.paste(grid, (0, 210))
-        with Image.open(folder / reference["path"]) as image:
-            thumb = ImageOps.contain(image, (sheet.width, 172))
-            sheet.paste(thumb, ((sheet.width - thumb.width) // 2, 5))
-        ImageDraw.Draw(sheet).text((sheet.width // 2, 193),
-                                   f"Reference ID {reference['id']}", anchor="mm", fill="white")
-    path = folder / ("f02_preview.jpg" if reference is not None else "f01_preview.jpg")
+        height = ((len(references) + cols - 1) // cols) * 210
+        sheet = Image.new("RGB", (grid.width, grid.height + height), "#172033")
+        sheet.paste(grid, (0, height))
+        draw = ImageDraw.Draw(sheet)
+        for i, ref in enumerate(references):
+            row, col = divmod(i, cols)
+            count = min(cols, len(references) - row * cols)
+            cx = (grid.width - count * 220) // 2 + col * 220 + 110
+            y = row * 210
+            with Image.open(folder / ref["path"]) as image:
+                thumb = ImageOps.contain(image, (214, 172))
+                sheet.paste(thumb, (cx - thumb.width // 2, y + 5))
+            draw.text((cx, y + 193), f"Reference ID {ref['id']}", anchor="mm", fill="white")
+    path = folder / f"{feature}_preview.jpg"
     sheet.save(path, quality=92)
     print(f"Preview (first {len(items)}): {path}")
 
@@ -111,9 +136,10 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("query", nargs="?", help="English text, omit for interactive mode")
     source.add_argument("--image-id", type=int, help="Find similar images by COCO ID")
+    source.add_argument("--image-ids", type=int, nargs="+", help="Space-separated reference IDs")
     parser.add_argument("-k", "--top-k", type=int, default=5)
     parser.add_argument("--preview", action="store_true",
-                        help="Save up to 20 results to data/f01_preview.jpg or data/f02_preview.jpg")
+                        help="Save up to 20 results to data/f01_preview.jpg, f02_preview.jpg or f03_preview.jpg")
     args = parser.parse_args()
     if args.top_k < 1 or (args.query is not None and not args.query.strip()):
         parser.error("Use a non-empty query and a positive --top-k.")
@@ -121,12 +147,13 @@ def main():
     print("Loading image index...", flush=True)
     retriever = ImageRetriever()
     print(f"Ready: {len(retriever.records)} images.")
-    interactive = args.query is None and args.image_id is None
+    interactive = args.query is None and args.image_id is None and args.image_ids is None
     if interactive:
-        print("Enter text, :similar 377575 to search by ID, or :q to quit.")
+        print("Enter text, :similar 377575, :multi 377575 149568 90003, or :q to quit.")
     while True:
         query = args.query
         image_id = args.image_id
+        image_ids = args.image_ids
         if interactive:
             try:
                 query = input("Query (type :q to quit)> ").strip()
@@ -136,21 +163,32 @@ def main():
                 break
             if not query:
                 continue
-            if query.split()[0] == ":similar":
+            command, *values = query.split()
+            if command in (":similar", ":multi"):
                 try:
-                    image_id = int(query.partition(" ")[2])
+                    if command == ":similar" and len(values) == 1:
+                        image_id = int(values[0])
+                    elif command == ":multi" and values:
+                        image_ids = list(map(int, values))
+                    else:
+                        raise ValueError
                 except ValueError:
-                    print("Usage: :similar 377575")
+                    print("Usage: :similar 377575 or :multi 377575 149568 90003")
                     continue
-        if image_id is None and retriever.model is None:
+        if image_id is None and image_ids is None and retriever.model is None:
             print("Loading local CLIP text encoder on CPU...", flush=True)
             retriever.load_text_encoder()
         start = perf_counter()
         try:
-            if image_id is None:
-                results = retriever.search(query, args.top_k)
-            else:
+            if image_ids is not None:
+                results = retriever.search_images(image_ids, args.top_k)
+                feature, ids = "f03", list(dict.fromkeys(image_ids))
+            elif image_id is not None:
                 results = retriever.find_similar(image_id, args.top_k)
+                feature, ids = "f02", [image_id]
+            else:
+                results = retriever.search(query, args.top_k)
+                feature, ids = "f01", []
         except ValueError as exc:
             if not interactive:
                 parser.error(str(exc))
@@ -161,8 +199,10 @@ def main():
         for rank, item in enumerate(results, 1):
             print(f"{rank:>4}  {item['id']:>8}  {item['score']:.4f}  data/{item['path']}")
         if args.preview:
-            reference = None if image_id is None else retriever.records[retriever.row_by_id[image_id]]
-            save_preview(results, retriever.data_dir, reference)
+            refs = [retriever.records[retriever.row_by_id[i]] for i in ids[:20]]
+            if len(ids) > len(refs):
+                print(f"Showing first 20 of {len(ids)} references. All were used for search.")
+            save_preview(results, retriever.data_dir, refs, feature)
         if not interactive:
             break
 
