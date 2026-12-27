@@ -521,3 +521,28 @@ Frontend có thể đọc `error.code` để xác định loại lỗi và `erro
 | 422 | `INVALID_QUERY` | Thử nhóm ảnh khác hoặc điều chỉnh trọng số |
 | 422 | `INVALID_FEEDBACK` | Bỏ ID trùng giữa hai nhóm đánh giá |
 | 500 | `INTERNAL_SERVER_ERROR` | Kiểm tra log trong terminal chạy backend |
+
+## 18. Kiểm thử tự động bằng pytest
+
+**Bước 1.** Mở PowerShell tại thư mục gốc project, kích hoạt môi trường và cài thư viện kiểm thử. Chỉ cần cài một lần cho mỗi môi trường. File `requirements-dev.txt` đã bao gồm `requirements.txt`.
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+```
+
+**Bước 2.** Chạy toàn bộ bài kiểm thử. Pytest gọi trực tiếp ứng dụng FastAPI qua TestClient nên không cần bật Uvicorn hay mở Swagger UI.
+
+```powershell
+python -m pytest -q -rs
+```
+
+**Bước 3.** Xem dòng cuối. `passed` là số bài đạt, `failed` là số bài không đạt, `skipped` là số bài bỏ qua. Nếu thiếu manifest hoặc đang dùng bộ mẫu 64 ảnh, nhóm COCO sẽ bỏ qua và in lý do. Muốn kiểm tra đủ F01–F06 trên CLIP thật, chuẩn bị cả hai gói dữ liệu theo mục 1.
+
+| Mục đích | Lệnh |
+| --- | --- |
+| Kiểm tra nhanh API với 5 ảnh tạm và vector mẫu, không cần tải COCO | `python -m pytest -q -m "not coco"` |
+| Kiểm tra CLIP thật, Top-1 của F01–F06 và các ví dụ Swagger trên COCO val2017 | `python -m pytest -v -m coco` |
+| Xem tên và trạng thái từng bài | `python -m pytest -v` |
+
+Các ID Top-1 trong `tests/test_coco.py` là kết quả tham chiếu cho bộ dữ liệu và checkpoint hiện tại. Nếu đổi dataset hoặc model, hãy kiểm tra lại kết quả trước khi cập nhật các ID này.
