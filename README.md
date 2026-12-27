@@ -306,3 +306,33 @@ Khi `has_more` là `true`, cộng số ảnh vừa nhận vào `offset` để l�
 - [Ảnh thu nhỏ](http://127.0.0.1:8000/images/139?size=thumb) giữ nguyên tỷ lệ, mỗi chiều tối đa 320 pixel.
 
 API trả về JPEG trực tiếp. ID không tồn tại trả về HTTP 404. Tham số không hợp lệ như `limit=0` hoặc `size=small` trả về HTTP 422.
+
+## 12. Tìm ảnh bằng văn bản qua API (B04.1)
+
+**Bước 1.** Chạy server theo mục 9 và mở [Swagger UI](http://127.0.0.1:8000/docs). Nếu server đang chạy với `--reload`, đợi đến khi thấy `Application startup complete.`.
+
+**Bước 2.** Chọn **POST /search → Try it out**. Dán nội dung sau vào ô **Request body** rồi nhấn **Execute**.
+
+```json
+{
+  "text": "a dog outdoors",
+  "offset": 0,
+  "limit": 5
+}
+```
+
+**Bước 3.** Xem **Response body**. Danh sách `results` được xếp theo điểm cosine `score` giảm dần. Với bộ COCO val2017 đầy đủ, ảnh đầu tiên có ID `377575`. Mở [ảnh gốc](http://127.0.0.1:8000/images/377575) hoặc [ảnh thu nhỏ](http://127.0.0.1:8000/images/377575?size=thumb) để kiểm tra.
+
+**Bước 4.** Đổi `offset` thành `5`, giữ nguyên câu tìm và nhấn **Execute** để xem các kết quả hạng 6–10. Khi đổi câu tìm, đặt lại `offset` về `0`.
+
+- `text` bắt buộc có nội dung. Nếu chỉ gửi trường này, API trả về tối đa 24 ảnh đầu tiên.
+- `total` là số ảnh trong kho được xếp hạng. API chưa áp dụng ngưỡng điểm tương đồng.
+- `search_time_ms` là thời gian xử lý truy vấn và lấy trang kết quả trên server, chưa tính thời gian tải ảnh.
+
+**Thử bằng PowerShell** trong cửa sổ thứ hai nếu muốn xem kết quả dạng bảng.
+
+```powershell
+$body = @{ text = "a blue car"; offset = 0; limit = 5 } | ConvertTo-Json
+$response = Invoke-RestMethod -Uri "http://127.0.0.1:8000/search" -Method Post -ContentType "application/json" -Body $body
+$response.results | Format-Table id, score, image_url, thumbnail_url
+```

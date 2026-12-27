@@ -2,13 +2,14 @@
 
 import json
 from contextlib import asynccontextmanager
-
 from io import BytesIO
+from time import perf_counter
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
+from pydantic import BaseModel, ConfigDict, Field
 
 from .retrieval import DATA_DIR, ImageRetriever
 
@@ -47,6 +48,37 @@ async def health(request: Request):
 def image_links(image_id: int):
     url = f"/images/{image_id}"
     return {"id": image_id, "image_url": url, "thumbnail_url": f"{url}?size=thumb"}
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, examples=["a dog outdoors"])
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=24, ge=1, le=100)
+
+
+@app.post("/search")
+def search_images(body: SearchRequest, request: Request):
+    """Rank images by cosine similarity to an English text query."""
+    retriever = request.app.state.retriever
+    total = len(retriever.records)
+    start = perf_counter()
+    page = []
+    if body.offset < total:
+        end = min(body.offset + body.limit, total)
+        page = retriever.search(body.text, top_k=end)[body.offset:]
+    elapsed_ms = (perf_counter() - start) * 1000
+    return {
+        "total": total,
+        "offset": body.offset,
+        "limit": body.limit,
+        "has_more": body.offset + len(page) < total,
+        "search_time_ms": round(elapsed_ms, 2),
+        "results": [
+            {**image_links(item["id"]), "score": item["score"]} for item in page
+        ],
+    }
 
 
 @app.get("/images")
