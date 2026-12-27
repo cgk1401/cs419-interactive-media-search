@@ -336,3 +336,33 @@ $body = @{ text = "a blue car"; offset = 0; limit = 5 } | ConvertTo-Json
 $response = Invoke-RestMethod -Uri "http://127.0.0.1:8000/search" -Method Post -ContentType "application/json" -Body $body
 $response.results | Format-Table id, score, image_url, thumbnail_url
 ```
+
+## 13. Tìm bằng một hoặc nhiều ảnh qua API (B04.2)
+
+**Bước 1.** Chạy server theo mục 9. Mở [Swagger UI](http://127.0.0.1:8000/docs) và chọn **POST /search → Try it out**. Chọn ví dụ F02 hoặc F03 trong danh sách **Examples**, hoặc thay toàn bộ nội dung **Request body** bằng một trong hai mẫu dưới đây.
+
+**Bước 2. Thử một ảnh (F02).** Nhấn **Execute** để tìm 5 ảnh tương tự ảnh chó có ID `377575`.
+
+```json
+{
+  "reference_ids": [377575],
+  "offset": 0,
+  "limit": 5
+}
+```
+
+**Bước 3. Thử nhiều ảnh (F03).** Thay nội dung bằng mẫu sau và nhấn **Execute** lần nữa.
+
+```json
+{
+  "reference_ids": [377575, 149568, 90003],
+  "offset": 0,
+  "limit": 5
+}
+```
+
+Hệ thống lấy trung bình các vector ảnh đã chọn, chuẩn hóa L2 và xếp hạng theo cosine similarity. Mỗi ID chỉ được tính một lần. Dùng trường `id` từ [danh sách ảnh](http://127.0.0.1:8000/images) hoặc kết quả tìm kiếm trước.
+
+**Bước 4. Kiểm tra kết quả.** Với bộ COCO đầy đủ, `total` là 4.999 ở F02 và 4.997 ở F03 do ảnh tham chiếu đã được loại trước khi chia trang. Đổi `offset` thành 5 để xem hạng 6–10.
+
+Ở B04.2, gửi `text` hoặc `reference_ids`. Gửi cả hai cùng có nội dung hoặc để trống cả hai sẽ nhận HTTP 422. ID không tồn tại trả về HTTP 404.

@@ -4,12 +4,12 @@ import json
 from contextlib import asynccontextmanager
 from io import BytesIO
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from .retrieval import DATA_DIR, ImageRetriever
 
@@ -53,21 +53,49 @@ def image_links(image_id: int):
 class SearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    text: str = Field(min_length=1, examples=["a dog outdoors"])
+    text: str = ""
+    reference_ids: list[StrictInt] = Field(default_factory=list)
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=24, ge=1, le=100)
 
+    @model_validator(mode="after")
+    def validate_query(self):
+        if bool(self.text) == bool(self.reference_ids):
+            raise ValueError("Provide either text or reference_ids, but not both.")
+        self.reference_ids = list(dict.fromkeys(self.reference_ids))
+        return self
 
-@app.post("/search")
-def search_images(body: SearchRequest, request: Request):
-    """Rank images by cosine similarity to an English text query."""
+
+SEARCH_EXAMPLES = {
+    "F01 - Text": {"value": {"text": "a dog outdoors", "limit": 5}},
+    "F02 - Find similar": {"value": {"reference_ids": [377575], "limit": 5}},
+    "F03 - Multiple images": {"value": {"reference_ids": [377575, 149568, 90003], "limit": 5}},
+}
+
+
+@app.post("/search", responses={404: {"description": "Unknown reference image ID"}})
+def search_images(body: Annotated[SearchRequest, Body(openapi_examples=SEARCH_EXAMPLES)], request: Request):
+    """Search by English text or COCO image IDs. Reference images are excluded."""
     retriever = request.app.state.retriever
-    total = len(retriever.records)
     start = perf_counter()
+    ids = body.reference_ids
+    for image_id in ids:
+        if image_id not in retriever.row_by_id:
+            raise HTTPException(404, f"Unknown reference image ID: {image_id}")
+    total = len(retriever.records) - len(ids)
     page = []
     if body.offset < total:
         end = min(body.offset + body.limit, total)
-        page = retriever.search(body.text, top_k=end)[body.offset:]
+        try:
+            if not ids:
+                ranked = retriever.search(body.text, top_k=end)
+            elif len(ids) == 1:
+                ranked = retriever.find_similar(ids[0], top_k=end)
+            else:
+                ranked = retriever.search_images(ids, top_k=end)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        page = ranked[body.offset:]
     elapsed_ms = (perf_counter() - start) * 1000
     return {
         "total": total,
