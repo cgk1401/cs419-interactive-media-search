@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ImageOff } from 'lucide-react'
+import { ChevronDown, ImageOff, LoaderCircle, RefreshCw, SearchX } from 'lucide-react'
 import { API_URL, getImages, QueryTooLongError, type Photo } from './api'
 import { Button } from './Button'
 import { ImagePreview } from './ImagePreview'
@@ -9,9 +9,13 @@ function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
   return (
     <li className="grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
-        <span className="flex flex-col items-center gap-1 text-sm text-muted">
-          <ImageOff aria-hidden="true" /> Photo unavailable
-        </span>
+        <button type="button" onClick={() => setFailed(false)}
+          aria-label={`Retry loading photo ${photo.id}`}
+          className="flex size-full cursor-pointer flex-col items-center justify-center gap-1 rounded-photo text-sm hover:bg-line">
+          <ImageOff aria-hidden="true" size={20} />
+          <span>Photo unavailable</span>
+          <span className="font-semibold text-brand-dark underline">Retry</span>
+        </button>
       ) : (
         <button type="button" aria-haspopup="dialog" onClick={onOpen}
           className="relative size-full cursor-zoom-in overflow-hidden rounded-photo">
@@ -29,7 +33,9 @@ export function ImageGallery({ query }: { query?: string }) {
   const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   const [nextOffset, setNextOffset] = useState<number | null>(0)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'too-long'>('loading')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'timeout' | 'too-long'>('loading')
+  const loading = status === 'loading'
+  const canRetry = status === 'error' || status === 'timeout'
 
   useEffect(() => {
     if (status !== 'loading' || nextOffset === null) return
@@ -51,7 +57,9 @@ export function ImageGallery({ query }: { query?: string }) {
         setStatus('ready')
       })
       .catch(error => {
-        if (active) setStatus(error instanceof QueryTooLongError ? 'too-long' : 'error')
+        if (!active) return
+        if (controller.signal.aborted) setStatus('timeout')
+        else setStatus(error instanceof QueryTooLongError ? 'too-long' : 'error')
       })
       .finally(() => clearTimeout(timeout))
 
@@ -67,28 +75,50 @@ export function ImageGallery({ query }: { query?: string }) {
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">Search results for “{query}”</h1>
           : <h2>Explore photos</h2>}
-        <small role="status">
-          {total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
+        <small role="status" className="flex items-center gap-2">
+          {loading && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
+          {loading && (photos.length ? 'Loading more photos…' : query ? 'Searching…' : 'Loading photos…')}
+          {!loading && total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
         </small>
       </div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+      <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
           <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} />
+        ))}
+        {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
+          <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
         ))}
       </ul>
       {preview !== null && (
         <ImagePreview photos={photos} index={preview} onNavigate={setPreview}
           onClose={() => setPreview(null)} />
       )}
-      {total === 0 && <p className="text-muted">{query ? 'No matching photos.' : 'No photos in the collection.'}</p>}
+      {status === 'ready' && !photos.length && (
+        <div role="status" className="flex flex-col items-center gap-2 rounded-panel bg-mint px-4 py-10 text-center">
+          <SearchX aria-hidden="true" size={32} className="text-brand" />
+          <h2>{query ? 'No matching photos' : 'No photos in the collection'}</h2>
+          <p className="text-muted">{query ? 'Try a shorter description or different keywords.' : 'Check that the image index contains photos.'}</p>
+          {!query && (
+            <Button variant="secondary" onClick={() => {
+              setNextOffset(0)
+              setTotal(null)
+              setStatus('loading')
+            }}>Reload collection</Button>
+          )}
+        </div>
+      )}
       {status === 'too-long' && <p role="alert">Please shorten your description and search again.</p>}
-      {nextOffset !== null && status !== 'too-long' && (
+      {nextOffset !== null && status !== 'too-long' && (!loading || photos.length > 0) && (
         <div className="mt-6 flex flex-col items-center gap-3">
-          {status === 'error' && <p role="alert">Unable to load photos. Check the server and try again.</p>}
-          <Button variant="secondary" disabled={status === 'loading'} onClick={() => setStatus('loading')}>
+          {canRetry && (
+            <p role="alert" className="text-center text-negative">
+              {status === 'timeout' ? 'The request timed out.' : 'Unable to load photos. Check your connection and try again.'}
+            </p>
+          )}
+          <Button variant="secondary" disabled={loading} onClick={() => setStatus('loading')}>
             {status === 'ready' && <ChevronDown aria-hidden="true" size={18} />}
-            {status === 'loading' && (query && !photos.length ? 'Searching…' : 'Loading photos…')}
-            {status === 'error' && 'Retry photos'}
+            {loading && 'Loading more photos…'}
+            {canRetry && <><RefreshCw aria-hidden="true" size={16} /> Retry photos</>}
             {status === 'ready' && 'Load More'}
           </Button>
         </div>
