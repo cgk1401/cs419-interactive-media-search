@@ -3,6 +3,7 @@ import { Compass, Heart, History, Search } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery } from './ImageGallery'
+import { API_URL, type Photo, type SearchQuery } from './api'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
 
@@ -15,22 +16,23 @@ const navigation = [
 type Page = typeof navigation[number]['name'] | 'Results'
 const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city lights', 'surfing']
 
-function SearchBar({ onSearch, initialQuery }: {
-  onSearch: (query: string) => void
-  initialQuery: string
-}) {
-  const [text, setText] = useState(initialQuery)
+const emptyQuery: SearchQuery = { text: '', references: [] }
 
+function SearchBar({ draft, onChange, onSearch }: {
+  draft: SearchQuery
+  onChange: (draft: SearchQuery) => void
+  onSearch: (query: SearchQuery) => void
+}) {
   return (
     <form role="search" className="mx-auto flex max-w-[750px] items-center gap-3 rounded-photo border border-line bg-white p-2 pl-4 shadow-[0_5px_24px_#15494417]"
       onSubmit={event => {
         event.preventDefault()
-        if (text.trim()) onSearch(text.trim())
+        if (draft.text.trim() || draft.references.length) onSearch(draft)
       }}>
       <Search aria-hidden="true" size={20} className="shrink-0 text-muted" />
       <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
-        className="min-w-0 flex-1 rounded-sm py-2" value={text}
-        onChange={event => setText(event.target.value)} />
+        className="min-w-0 flex-1 rounded-sm py-2" value={draft.text}
+        onChange={event => onChange({ ...emptyQuery, text: event.target.value })} />
       <Button type="submit">Search</Button>
     </form>
   )
@@ -38,13 +40,25 @@ function SearchBar({ onSearch, initialQuery }: {
 
 export default function App() {
   const [page, setPage] = useState<Page>('Explore')
-  const [query, setQuery] = useState({ text: '', submission: 0 })
+  const [draft, setDraft] = useState(emptyQuery)
+  const [query, setQuery] = useState({ ...emptyQuery, submission: 0 })
   const home = page === 'Explore'
 
-  function search(text: string) {
-    setQuery(previous => ({ text, submission: previous.submission + 1 }))
+  function search(input: SearchQuery) {
+    const next = { ...input, text: input.text.trim() }
+    setDraft(next)
+    setQuery(previous => ({ ...next, submission: previous.submission + 1 }))
     setPage('Results')
     window.scrollTo(0, 0)
+  }
+
+  function findSimilar(photo: Photo) {
+    search({ ...emptyQuery, references: [photo] })
+  }
+
+  function navigate(destination: Page) {
+    setDraft(emptyQuery)
+    setPage(destination)
   }
 
   return (
@@ -57,7 +71,7 @@ export default function App() {
           {navigation.map(({ name, icon: Icon }) => (
             <Button key={name} variant="quiet" className="max-sm:px-2"
               aria-current={page === name ? 'page' : undefined}
-              onClick={() => setPage(name)}>
+              onClick={() => navigate(name)}>
               <Icon aria-hidden="true" size={18} className="max-[360px]:hidden" />
               {name}
             </Button>
@@ -75,12 +89,18 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <SearchBar key={page} initialQuery={home ? '' : query.text} onSearch={search} />
+            <SearchBar draft={draft} onChange={setDraft} onSearch={search} />
+            {draft.references.length > 0 && (
+              <div className="mt-3 flex items-center justify-center gap-3">
+                <img src={API_URL + draft.references[0].thumbnail_url} alt="Reference" className="size-16 rounded-control object-cover" />
+                <Button variant="secondary" onClick={() => navigate('Explore')}>Remove reference</Button>
+              </div>
+            )}
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {suggestions.map(text => (
                   <Button key={text} variant="quiet" className="rounded-full bg-white/90 px-3"
-                    onClick={() => search(text)}>{text}</Button>
+                    onClick={() => search({ ...emptyQuery, text })}>{text}</Button>
                 ))}
               </div>
             )}
@@ -88,9 +108,9 @@ export default function App() {
         )}
 
         <section className="mt-8">
-          {home && <ImageGallery />}
+          {home && <ImageGallery onSimilar={findSimilar} />}
           {page === 'Results' && (
-            <ImageGallery key={query.submission} query={query.text} />
+            <ImageGallery key={query.submission} query={query} onSimilar={findSimilar} />
           )}
           {(page === 'Favorites' || page === 'History') && (
             <>
@@ -98,7 +118,7 @@ export default function App() {
               <p className="mt-3 text-muted">
                 {page === 'Favorites' ? 'Photos you save will appear here.' : 'No saved searches yet.'}
               </p>
-              <Button className="mt-5" onClick={() => setPage('Explore')}>Explore photos</Button>
+              <Button className="mt-5" onClick={() => navigate('Explore')}>Explore photos</Button>
             </>
           )}
         </section>

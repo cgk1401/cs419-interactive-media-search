@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ImageOff, LoaderCircle, RefreshCw, SearchX } from 'lucide-react'
-import { API_URL, getImages, QueryTooLongError, type Photo } from './api'
-import { Button } from './Button'
+import { ChevronDown, ImageOff, LoaderCircle, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
+import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } from './api'
+import { Button, IconButton } from './Button'
 import { ImagePreview } from './ImagePreview'
 
-function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
+type PhotoActions = { onSimilar: (photo: Photo) => void }
+
+function Thumbnail({ photo, onOpen, onSimilar }: PhotoActions & { photo: Photo; onOpen: () => void }) {
   const [failed, setFailed] = useState(false)
   return (
-    <li className="grid aspect-5/4 place-items-center rounded-photo bg-mint">
+    <li className="relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
         <button type="button" onClick={() => setFailed(false)}
           aria-label={`Retry loading photo ${photo.id}`}
@@ -24,11 +26,13 @@ function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
             onError={() => setFailed(true)} />
         </button>
       )}
+      <IconButton icon={ScanSearch} label="Find similar" className="absolute bottom-2 right-2"
+        onClick={() => onSimilar(photo)} />
     </li>
   )
 }
 
-export function ImageGallery({ query }: { query?: string }) {
+export function ImageGallery({ query, onSimilar }: PhotoActions & { query?: SearchQuery }) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
@@ -73,7 +77,9 @@ export function ImageGallery({ query }: { query?: string }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">Search results for “{query}”</h1>
+        {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">
+          {query.text ? `Search results for “${query.text}”` : 'Similar photos'}
+        </h1>
           : <h2>Explore photos</h2>}
         <small role="status" className="flex items-center gap-2">
           {loading && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
@@ -83,14 +89,14 @@ export function ImageGallery({ query }: { query?: string }) {
       </div>
       <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
-          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} />
+          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} onSimilar={onSimilar} />
         ))}
         {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
           <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
         ))}
       </ul>
       {preview !== null && (
-        <ImagePreview photos={photos} index={preview} onNavigate={setPreview}
+        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} onSimilar={onSimilar}
           onClose={() => setPreview(null)} />
       )}
       {status === 'ready' && !photos.length && (

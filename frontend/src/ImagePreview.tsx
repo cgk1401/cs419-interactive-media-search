@@ -46,13 +46,14 @@ function FullImage({ photo }: { photo: Photo }) {
 }
 
 type PreviewProps = {
+  onSimilar: (photo: Photo) => void
   photos: Photo[]
   index: number
   onNavigate: (index: number) => void
   onClose: () => void
 }
 
-export function ImagePreview({ photos, index, onNavigate, onClose }: PreviewProps) {
+export function ImagePreview({ photos, index, onNavigate, onClose, onSimilar }: PreviewProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const photo = photos[index]
 
@@ -83,6 +84,7 @@ export function ImagePreview({ photos, index, onNavigate, onClose }: PreviewProp
         <IconButton label="Close preview" icon={X} onClick={() => dialog.current?.close()} />
       </div>
       <FullImage key={photo.id} photo={photo} />
+      <Button className="mx-auto mt-2" onClick={() => onSimilar(photo)}>Find similar</Button>
       <div className="flex justify-between px-4 py-3">
         <IconButton label="Previous photo" icon={ChevronLeft} disabled={index === 0} onClick={() => move(-1)} />
         <IconButton label="Next photo" icon={ChevronRight} disabled={index === photos.length - 1} onClick={() => move(1)} />

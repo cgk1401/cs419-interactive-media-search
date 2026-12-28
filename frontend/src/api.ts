@@ -13,20 +13,29 @@ type ImagePage = {
   results: Photo[]
 }
 
+export type SearchQuery = {
+  text: string
+  references: Photo[]
+}
+
 const PAGE_SIZE = 24
 
 export class QueryTooLongError extends Error {}
 
-export async function getImages(offset: number, signal: AbortSignal, text?: string): Promise<ImagePage> {
-  const response = text
+export async function getImages(offset: number, signal: AbortSignal, query?: SearchQuery): Promise<ImagePage> {
+  const response = query
     ? await fetch(`${API_URL}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, offset, limit: PAGE_SIZE }),
+        body: JSON.stringify({
+          text: query.text,
+          reference_ids: query.references.map(photo => photo.id),
+          offset, limit: PAGE_SIZE,
+        }),
         signal,
       })
     : await fetch(`${API_URL}/images?offset=${offset}&limit=${PAGE_SIZE}`, { signal })
-  if (text && response.status === 422) {
+  if (query && response.status === 422) {
     const data = await response.json()
     if (data.error?.code === 'TEXT_TOO_LONG') throw new QueryTooLongError(data.error.message)
   }
