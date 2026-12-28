@@ -46,16 +46,21 @@ function FullImage({ photo }: { photo: Photo }) {
 }
 
 type PreviewProps = {
-  onSimilar: (photo: Photo) => void
+  actions: {
+    onSimilar: (photo: Photo) => void
+    onToggle: (photo: Photo) => void
+    references: Photo[]
+  }
   photos: Photo[]
   index: number
   onNavigate: (index: number) => void
   onClose: () => void
 }
 
-export function ImagePreview({ photos, index, onNavigate, onClose, onSimilar }: PreviewProps) {
+export function ImagePreview({ photos, index, onNavigate, onClose, actions }: PreviewProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const photo = photos[index]
+  const selected = actions.references.some(item => item.id === photo.id)
 
   useLayoutEffect(() => {
     const element = dialog.current!
@@ -84,7 +89,12 @@ export function ImagePreview({ photos, index, onNavigate, onClose, onSimilar }: 
         <IconButton label="Close preview" icon={X} onClick={() => dialog.current?.close()} />
       </div>
       <FullImage key={photo.id} photo={photo} />
-      <Button className="mx-auto mt-2" onClick={() => onSimilar(photo)}>Find similar</Button>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        <Button onClick={() => actions.onSimilar(photo)}>Find similar</Button>
+        <Button variant="secondary" aria-pressed={selected} onClick={() => actions.onToggle(photo)}>
+          {selected ? 'Remove reference' : 'Add to query'}
+        </Button>
+      </div>
       <div className="flex justify-between px-4 py-3">
         <IconButton label="Previous photo" icon={ChevronLeft} disabled={index === 0} onClick={() => move(-1)} />
         <IconButton label="Next photo" icon={ChevronRight} disabled={index === photos.length - 1} onClick={() => move(1)} />

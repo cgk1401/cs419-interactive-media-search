@@ -90,6 +90,11 @@ export function ImageGallery({ query, actions }: { actions: PhotoActions; query?
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">
           {query.text ? `Search results for “${query.text}”` : 'Similar photos'}
+          {query.references.length > 0 && (
+            <small className="ml-2 font-normal tracking-normal">
+              {query.references.length} reference{query.references.length === 1 ? '' : 's'}
+            </small>
+          )}
         </h1>
           : <h2>Explore photos</h2>}
         <small role="status" className="flex items-center gap-2">
@@ -107,7 +112,7 @@ export function ImageGallery({ query, actions }: { actions: PhotoActions; query?
         ))}
       </ul>
       {preview !== null && (
-        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} onSimilar={actions.onSimilar}
+        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} actions={actions}
           onClose={() => setPreview(null)} />
       )}
       {status === 'ready' && !photos.length && (

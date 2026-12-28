@@ -33,7 +33,7 @@ function SearchBar({ draft, onChange, onSearch }: {
       <Search aria-hidden="true" size={20} className="shrink-0 text-muted" />
       <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
         className="min-w-0 flex-1 rounded-sm py-2" value={draft.text}
-        onChange={event => onChange({ ...emptyQuery, text: event.target.value })} />
+        onChange={event => onChange({ ...draft, text: event.target.value })} />
       <Button type="submit">Search</Button>
     </form>
   )
@@ -63,7 +63,7 @@ export default function App() {
       const references = selected
         ? current.references.filter(item => item.id !== photo.id)
         : [...current.references, photo]
-      return { ...emptyQuery, references }
+      return { ...current, references }
     })
   }
 
@@ -104,13 +104,14 @@ export default function App() {
             )}
             <SearchBar draft={draft} onChange={setDraft} onSearch={search} />
             {draft.references.length > 0 && (
-              <ReferenceTray photos={draft.references} onRemove={toggleReference} onClear={() => setDraft(emptyQuery)} />
+              <ReferenceTray photos={draft.references} onRemove={toggleReference}
+                onClear={() => setDraft({ ...draft, references: [] })} />
             )}
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {suggestions.map(text => (
                   <Button key={text} variant="quiet" className="rounded-full bg-white/90 px-3"
-                    onClick={() => search({ ...emptyQuery, text })}>{text}</Button>
+                    onClick={() => search({ ...draft, text })}>{text}</Button>
                 ))}
               </div>
             )}
