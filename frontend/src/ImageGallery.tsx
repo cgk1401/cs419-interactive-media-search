@@ -4,7 +4,7 @@ import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } f
 import { Button, IconButton } from './Button'
 import { ImagePreview } from './ImagePreview'
 
-import { Ratings, type PhotoActions } from './PhotoActions'
+import { FavoriteButton, Ratings, type PhotoActions } from './PhotoActions'
 
 function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => void; actions: PhotoActions }) {
   const [failed, setFailed] = useState(false)
@@ -31,6 +31,7 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
         <>
           <IconButton icon={selected ? Check : Plus} label={selected ? 'Remove reference' : 'Add to query'}
             aria-pressed={selected} className="absolute top-2 left-2" onClick={() => actions.onToggle(photo)} />
+          <FavoriteButton photo={photo} actions={actions} className="absolute top-2 right-2" />
           <IconButton icon={ScanSearch} label="Find similar" className="absolute bottom-2 right-2"
             onClick={() => actions.onSimilar(photo)} />
         </>
@@ -39,9 +40,39 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
   )
 }
 
+export function PhotoGrid({ photos, actions, loading = false }: {
+  photos: Photo[]
+  actions: PhotoActions
+  loading?: boolean
+}) {
+  const [preview, setPreview] = useState<number | null>(null)
+  const active = preview === null ? null : Math.min(preview, photos.length - 1)
+  useEffect(() => {
+    if (preview !== null && preview >= photos.length) setPreview(photos.length ? photos.length - 1 : null)
+  }, [photos.length, preview])
+  return (
+    <>
+      <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        {photos.map((photo, index) => (
+          <li key={photo.id} className="space-y-2">
+            <Thumbnail photo={photo} onOpen={() => setPreview(index)} actions={actions} />
+            <Ratings id={photo.id} actions={actions} />
+          </li>
+        ))}
+        {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
+          <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
+        ))}
+      </ul>
+      {active !== null && active >= 0 && (
+        <ImagePreview photos={photos} index={active} onNavigate={setPreview} actions={actions}
+          onClose={() => setPreview(null)} />
+      )}
+    </>
+  )
+}
+
 export function ImageGallery({ query, actions }: { actions: PhotoActions; query?: SearchQuery }) {
   const [photos, setPhotos] = useState<Photo[]>([])
-  const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   const [nextOffset, setNextOffset] = useState<number | null>(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'timeout' | 'too-long'>('loading')
@@ -100,21 +131,7 @@ export function ImageGallery({ query, actions }: { actions: PhotoActions; query?
           {!loading && total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
         </small>
       </div>
-      <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-        {photos.map((photo, index) => (
-          <li key={photo.id} className="space-y-2">
-            <Thumbnail photo={photo} onOpen={() => setPreview(index)} actions={actions} />
-            <Ratings id={photo.id} actions={actions} />
-          </li>
-        ))}
-        {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
-          <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
-        ))}
-      </ul>
-      {preview !== null && (
-        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} actions={actions}
-          onClose={() => setPreview(null)} />
-      )}
+      <PhotoGrid photos={photos} actions={actions} loading={loading} />
       {status === 'ready' && !photos.length && (
         <div role="status" className="flex flex-col items-center gap-2 rounded-panel bg-mint px-4 py-10 text-center">
           <SearchX aria-hidden="true" size={32} className="text-brand" />

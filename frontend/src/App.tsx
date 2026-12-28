@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Compass, Heart, History } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
-import { ImageGallery } from './ImageGallery'
+import { ImageGallery, PhotoGrid } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
 import { RefinementPanel } from './RefinementPanel'
 import type { Rating } from './PhotoActions'
-import { readHistory, useLocalList } from './storage'
+import { photoFromId, readHistory, useLocalList, validIds } from './storage'
 import { SearchHistory } from './SearchHistory'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
@@ -23,6 +23,8 @@ const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city li
 const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
 export default function App() {
+  const [favorites, setFavorites, favoritesFailed] = useLocalList<number>('luma.favorites.v1',
+    data => validIds(data) ? [...new Set(data)] : [])
   const [history, setHistory, historyFailed] = useLocalList('luma.history.v1', readHistory)
   const [page, setPage] = useState<Page>('Explore')
   const [draft, setDraft] = useState(emptyQuery)
@@ -79,7 +81,12 @@ export default function App() {
     })
   }
 
+  function toggleFavorite(id: number) {
+    setFavorites(ids => ids.includes(id) ? ids.filter(item => item !== id) : [id, ...ids])
+  }
+
   const actions = {
+    favorites, onFavorite: toggleFavorite,
     onSimilar: findSimilar, onToggle: toggleReference, references: draft.references,
     onRate: rate, feedback: page === 'Results' ? draft : undefined,
   }
@@ -109,7 +116,8 @@ export default function App() {
 
       <main className="flex-1 pb-10">
         {historyFailed && <p role="alert">Search history is only available in this tab.</p>}
-        {(home || page === 'Results') && (
+        {favoritesFailed && <p role="alert">Favorites are only available in this tab.</p>}
+        {(home || page === 'Results' || page === 'Favorites') && (
           <div className={home ? 'relative isolate overflow-hidden rounded-panel bg-mint px-3 py-8 text-center' : ''}>
             {home && (
               <>
@@ -118,7 +126,7 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <RefinementPanel key={home ? 'explore' : 'results'} results={!home} draft={draft}
+            <RefinementPanel key={home ? 'explore' : 'results'} results={page === 'Results'} draft={draft}
               onChange={next => editDraft({ ...next, positive: [], negative: [] })}
               onSearch={search} onWeight={changeWeight} onRemove={toggleReference} />
             {home && (
@@ -141,8 +149,15 @@ export default function App() {
           {page === 'Favorites' && (
             <>
               <h1>Favorites</h1>
-              <p className="mt-3 text-muted">Photos you save will appear here.</p>
-              <Button className="mt-5" onClick={() => navigate('Explore')}>Explore photos</Button>
+              <div className="mt-4">
+                <PhotoGrid photos={favorites.map(photoFromId)} actions={actions} />
+                {!favorites.length && (
+                  <>
+                    <p className="text-muted">Photos you save will appear here.</p>
+                    <Button className="mt-5" onClick={() => navigate('Explore')}>Explore photos</Button>
+                  </>
+                )}
+              </div>
             </>
           )}
         </section>

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { API_URL, type Photo } from './api'
 import { Button, IconButton } from './Button'
-import { Ratings, type PhotoActions } from './PhotoActions'
+import { FavoriteButton, Ratings, type PhotoActions } from './PhotoActions'
 
 function FullImage({ photo }: { photo: Photo }) {
   const viewport = useRef<HTMLDivElement>(null)
@@ -83,6 +83,7 @@ export function ImagePreview({ photos, index, onNavigate, onClose, actions }: Pr
           <strong>COCO #{photo.id}</strong>
           <small className="ml-3">{index + 1} of {photos.length}</small>
         </div>
+        <FavoriteButton photo={photo} actions={actions} className="ml-auto mr-1" />
         <IconButton label="Close preview" icon={X} onClick={() => dialog.current?.close()} />
       </div>
       <FullImage key={photo.id} photo={photo} />
