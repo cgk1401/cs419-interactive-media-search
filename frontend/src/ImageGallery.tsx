@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Check, ChevronDown, ImageOff, LoaderCircle, Plus, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
 import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } from './api'
 import { Button, IconButton } from './Button'
@@ -71,13 +71,31 @@ export function PhotoGrid({ photos, actions, loading = false }: {
   )
 }
 
-export function ImageGallery({ query, actions }: { actions: PhotoActions; query?: SearchQuery }) {
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [total, setTotal] = useState<number | null>(null)
-  const [nextOffset, setNextOffset] = useState<number | null>(0)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'timeout' | 'too-long'>('loading')
+export type GallerySnapshot = { photos: Photo[]; total: number; nextOffset: number | null }
+
+type GalleryProps = {
+  actions: PhotoActions
+  query?: SearchQuery
+  initial?: GallerySnapshot
+  scrollTop?: number
+  onReady?: (snapshot: GallerySnapshot) => void
+}
+
+export function ImageGallery({ query, actions, initial, scrollTop, onReady }: GalleryProps) {
+  const [photos, setPhotos] = useState<Photo[]>(initial?.photos ?? [])
+  const [total, setTotal] = useState<number | null>(initial?.total ?? null)
+  const [nextOffset, setNextOffset] = useState<number | null>(initial ? initial.nextOffset : 0)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'timeout' | 'too-long'>(initial ? 'ready' : 'loading')
   const loading = status === 'loading'
   const canRetry = status === 'error' || status === 'timeout'
+
+  useLayoutEffect(() => {
+    if (scrollTop !== undefined) window.scrollTo(0, scrollTop)
+  }, [scrollTop])
+
+  useLayoutEffect(() => {
+    if (status === 'ready' && total !== null) onReady?.({ photos, total, nextOffset })
+  }, [photos, total, nextOffset, status, onReady])
 
   useEffect(() => {
     if (status !== 'loading' || nextOffset === null) return

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Compass, Heart, History } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
-import { ImageGallery, PhotoGrid } from './ImageGallery'
+import { ImageGallery, PhotoGrid, type GallerySnapshot } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
 import { RefinementPanel } from './RefinementPanel'
 import type { Rating } from './PhotoActions'
@@ -22,19 +22,43 @@ const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city li
 
 const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
+type SearchStep = { input: SearchQuery; gallery?: GallerySnapshot; scrollTop: number }
+
+function restoreSearch() {
+  try {
+    return readHistory(JSON.parse(sessionStorage.getItem('luma.active') ?? '[]'))[0]
+  } catch {
+    return undefined
+  }
+}
+
 export default function App() {
   const [favorites, setFavorites, favoritesFailed] = useLocalList<number>('luma.favorites.v1',
     data => validIds(data) ? [...new Set(data)] : [])
   const [history, setHistory, historyFailed] = useLocalList('luma.history.v1', readHistory)
-  const [page, setPage] = useState<Page>('Explore')
-  const [draft, setDraft] = useState(emptyQuery)
-  const [query, setQuery] = useState({ ...emptyQuery, submission: 0 })
+  const [restored] = useState(restoreSearch)
+  const [page, setPage] = useState<Page>(restored ? 'Results' : 'Explore')
+  const [draft, setDraft] = useState(restored ?? emptyQuery)
+  const [step, setStep] = useState<SearchStep>({ input: restored ?? emptyQuery, scrollTop: 0 })
+  const [submission, setSubmission] = useState(0)
+  const [gallery, setGallery] = useState<GallerySnapshot>()
+  const [past, setPast] = useState<SearchStep[]>([])
+  const [future, setFuture] = useState<SearchStep[]>([])
   const home = page === 'Explore'
   const weightTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(weightTimer.current), [])
+  useEffect(() => {
+    try {
+      if (page === 'Results') sessionStorage.setItem('luma.active', JSON.stringify([step.input]))
+      else sessionStorage.removeItem('luma.active')
+    } catch {
+      // Browsers may disable storage. In-session navigation still works.
+    }
+  }, [page, step])
 
   function editDraft(next: SearchQuery) {
     window.clearTimeout(weightTimer.current)
+    setFuture([])
     setDraft(next)
   }
 
@@ -44,13 +68,43 @@ export default function App() {
     weightTimer.current = window.setTimeout(() => search(next), 200)
   }
 
+  function snapshot(): SearchStep {
+    return { input: step.input, gallery, scrollTop: window.scrollY }
+  }
+
+  function show(next: SearchStep) {
+    window.clearTimeout(weightTimer.current)
+    setStep(next)
+    setGallery(next.gallery)
+    setDraft(next.input)
+    setSubmission(value => value + 1)
+    setPage('Results')
+  }
+
+  function move(back: boolean) {
+    const source = back ? past : future
+    const next = source.at(-1)
+    if (!next) return
+    const current = snapshot()
+    setPast(back ? past.slice(0, -1) : [...past, current])
+    setFuture(back ? [...future, current] : future.slice(0, -1))
+    show(next)
+  }
+
   function search(input: SearchQuery) {
     const next = { ...input, text: input.text.trim(), negativeText: input.negativeText.trim() }
     setHistory(items => [next, ...items.filter(item => JSON.stringify(item) !== JSON.stringify(next))])
-    editDraft(next)
-    setQuery(previous => ({ ...next, submission: previous.submission + 1 }))
-    setPage('Results')
-    window.scrollTo(0, 0)
+    setPast(page === 'Results' ? [...past, snapshot()] : [])
+    setFuture([])
+    show({ input: next, scrollTop: 0 })
+  }
+
+  function resetFeedback() {
+    const clean = { ...draft, positive: [], negative: [] }
+    if (step.input.positive.length || step.input.negative.length) {
+      search({ ...step.input, positive: [], negative: [] })
+    }
+    editDraft(clean)
   }
 
   function findSimilar(photo: Photo) {
@@ -59,6 +113,7 @@ export default function App() {
 
   function toggleReference(photo: Photo) {
     window.clearTimeout(weightTimer.current)
+    setFuture([])
     setDraft(current => {
       const selected = current.references.some(item => item.id === photo.id)
       const references = selected
@@ -70,6 +125,7 @@ export default function App() {
 
   function rate(id: number, rating: Rating) {
     window.clearTimeout(weightTimer.current)
+    setFuture([])
     setDraft(current => {
       const next = {
         ...current,
@@ -126,9 +182,18 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <RefinementPanel key={home ? 'explore' : 'results'} results={page === 'Results'} draft={draft}
+            <RefinementPanel key={page + submission} results={page === 'Results'} draft={draft}
               onChange={next => editDraft({ ...next, positive: [], negative: [] })}
-              onSearch={search} onWeight={changeWeight} onRemove={toggleReference} />
+              onSearch={search} onWeight={changeWeight} onRemove={toggleReference}>
+              <div className="mr-auto flex flex-wrap">
+                <Button variant="quiet" disabled={!past.length} onClick={() => move(true)}>Undo</Button>
+                <Button variant="quiet" disabled={!future.length} onClick={() => move(false)}>Redo</Button>
+                <Button variant="quiet" onClick={resetFeedback}
+                  disabled={!draft.positive.length && !draft.negative.length && !step.input.positive.length && !step.input.negative.length}>
+                  Reset
+                </Button>
+              </div>
+            </RefinementPanel>
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {suggestions.map(text => (
@@ -143,7 +208,8 @@ export default function App() {
         <section className="mt-8">
           {home && <ImageGallery actions={actions} />}
           {page === 'Results' && (
-            <ImageGallery key={query.submission} query={query} actions={actions} />
+            <ImageGallery key={submission} query={step.input} actions={actions}
+              initial={step.gallery} scrollTop={step.scrollTop} onReady={setGallery} />
           )}
           {page === 'History' && <SearchHistory entries={history} onOpen={search} onChange={setHistory} />}
           {page === 'Favorites' && (
