@@ -154,6 +154,9 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-[92%] max-w-[1570px] flex-col">
+      <a href="#photos" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:rounded-control focus:bg-white focus:p-3">
+        Skip to {page === 'History' ? 'history' : 'photos'}
+      </a>
       <header className="flex flex-wrap items-center justify-between gap-2 py-4">
         <div className="flex items-center gap-2 text-[26px] font-bold tracking-tight">
           <img src={logo} alt="" width="34" height="34" /> Luma
@@ -182,7 +185,7 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <RefinementPanel key={page + submission} results={page === 'Results'} draft={draft}
+            <RefinementPanel key={page === 'Favorites' ? 'favorites' : 'search'} results={page === 'Results'} draft={draft}
               onChange={next => editDraft({ ...next, positive: [], negative: [] })}
               onSearch={search} onWeight={changeWeight} onRemove={toggleReference}>
               <div className="mr-auto flex flex-wrap">
@@ -205,7 +208,7 @@ export default function App() {
           </div>
         )}
 
-        <section className="mt-8">
+        <section id="photos" tabIndex={-1} className="mt-8">
           {home && <ImageGallery actions={actions} />}
           {page === 'Results' && (
             <ImageGallery key={submission} query={step.input} actions={actions}

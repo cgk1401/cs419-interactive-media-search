@@ -20,7 +20,7 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
           <span className="font-semibold text-brand-dark underline">Retry</span>
         </button>
       ) : (
-        <button type="button" aria-haspopup="dialog" onClick={onOpen}
+        <button type="button" aria-haspopup="dialog" aria-label={`Preview COCO photo ${photo.id}`} onClick={onOpen}
           className="relative size-full cursor-zoom-in overflow-hidden rounded-photo">
           <img className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async"
             src={API_URL + photo.thumbnail_url} alt={`COCO photo ${photo.id}`}
@@ -54,7 +54,7 @@ export function PhotoGrid({ photos, actions, loading = false }: {
     <>
       <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
-          <li key={photo.id} className="space-y-2">
+          <li key={photo.id} aria-label={`Photo ${photo.id}`} className="space-y-2">
             <Thumbnail photo={photo} onOpen={() => setPreview(index)} actions={actions} />
             <Ratings id={photo.id} actions={actions} />
           </li>

@@ -21,6 +21,14 @@
 @layer base {
   html { scrollbar-gutter: stable; }
   html:has(dialog[open]) { overflow: hidden; }
+  input::placeholder { color: var(--color-muted); opacity: 1; }
+  button, a, input { touch-action: manipulation; }
+  button:focus-visible { z-index: 1; }
+  @media (max-height: 500px) {
+    dialog[open] { height: 96dvh; max-height: 96dvh; }
+    dialog[open] [aria-label="Photo viewport"] { min-height: 35dvh; }
+    dialog[open] { overflow-y: auto; }
+  }
   body { @apply bg-white font-sans text-ink; }
   h1 { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
   h2 { @apply text-xl font-bold tracking-tight sm:text-2xl; }
@@ -37,7 +45,7 @@
     @apply inline-flex min-h-control cursor-pointer items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold;
   }
   .btn-primary { @apply bg-brand text-white; }
-  .btn-secondary { @apply border border-line bg-white; }
+  .btn-secondary { @apply border border-muted bg-white; }
   .btn-icon { @apply size-control rounded-full bg-white p-0 shadow-sm; }
 
   @media (hover: hover) {

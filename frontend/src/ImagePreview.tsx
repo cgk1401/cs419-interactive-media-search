@@ -78,10 +78,10 @@ export function ImagePreview({ photos, index, onNavigate, onClose, actions }: Pr
         event.preventDefault()
         move(event.key === 'ArrowRight' ? 1 : -1)
       }}>
-      <div className="flex items-center justify-between px-4 py-2">
+      <div className="flex items-center justify-between px-3 py-2">
         <div aria-live="polite">
           <strong>COCO #{photo.id}</strong>
-          <small className="ml-3">{index + 1} of {photos.length}</small>
+          <small className="block sm:ml-3 sm:inline">{index + 1} of {photos.length}</small>
         </div>
         <FavoriteButton photo={photo} actions={actions} className="ml-auto mr-1" />
         <IconButton label="Close preview" icon={X} onClick={() => dialog.current?.close()} />
