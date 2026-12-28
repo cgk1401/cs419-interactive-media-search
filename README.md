@@ -1,6 +1,20 @@
-# CS419 · Tìm kiếm ảnh bằng văn bản
+# CS419 · Luma — Tìm kiếm ảnh tương tác
 
-Nhập mô tả tiếng Anh để tìm ảnh trong bộ COCO 2017 Validation. Chương trình dùng CLIP và chạy trên CPU.
+Luma tìm ảnh trong COCO 2017 Validation bằng mô tả tiếng Anh, một hoặc nhiều ảnh tham chiếu, hoặc cả hai. Bạn có thể điều chỉnh tỷ lệ ảnh và chữ, giảm ưu tiên một khái niệm, đánh giá kết quả rồi xếp hạng lại. Luma lưu lịch sử và ảnh yêu thích trong trình duyệt.
+
+**[Hướng dẫn chạy giao diện và kiểm thử](FRONTEND_RUN.md)** gồm cách cài đặt từ đầu, chuẩn bị dữ liệu và mở hai server. Nếu đã cài môi trường và có đủ dữ liệu, chạy mỗi lệnh sau trong một cửa sổ PowerShell tại thư mục gốc.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+```
+
+```powershell
+npm.cmd --prefix frontend run dev
+```
+
+Mở [Luma](http://127.0.0.1:5173/) và thử `a dog outdoors`. Giao diện dùng React, TypeScript và Vite. FastAPI xếp hạng bằng CLIP ViT-B/32 trên CPU và dùng Rocchio cho phản hồi liên quan. Xem [Swagger UI](http://127.0.0.1:8000/docs) để thử API riêng.
+
+## Chạy backend và công cụ dòng lệnh
 
 Mở **PowerShell** tại thư mục chứa `README.md`. Nếu đã có môi trường `.venv`, thư viện và dữ liệu, [chuyển thẳng đến phần 2](#chay).
 
