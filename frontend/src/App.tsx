@@ -6,6 +6,8 @@ import { ImageGallery } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
 import { RefinementPanel } from './RefinementPanel'
 import type { Rating } from './PhotoActions'
+import { readHistory, useLocalList } from './storage'
+import { SearchHistory } from './SearchHistory'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
 
@@ -21,6 +23,7 @@ const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city li
 const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
 export default function App() {
+  const [history, setHistory, historyFailed] = useLocalList('luma.history.v1', readHistory)
   const [page, setPage] = useState<Page>('Explore')
   const [draft, setDraft] = useState(emptyQuery)
   const [query, setQuery] = useState({ ...emptyQuery, submission: 0 })
@@ -41,6 +44,7 @@ export default function App() {
 
   function search(input: SearchQuery) {
     const next = { ...input, text: input.text.trim(), negativeText: input.negativeText.trim() }
+    setHistory(items => [next, ...items.filter(item => JSON.stringify(item) !== JSON.stringify(next))])
     editDraft(next)
     setQuery(previous => ({ ...next, submission: previous.submission + 1 }))
     setPage('Results')
@@ -104,6 +108,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 pb-10">
+        {historyFailed && <p role="alert">Search history is only available in this tab.</p>}
         {(home || page === 'Results') && (
           <div className={home ? 'relative isolate overflow-hidden rounded-panel bg-mint px-3 py-8 text-center' : ''}>
             {home && (
@@ -132,12 +137,11 @@ export default function App() {
           {page === 'Results' && (
             <ImageGallery key={query.submission} query={query} actions={actions} />
           )}
-          {(page === 'Favorites' || page === 'History') && (
+          {page === 'History' && <SearchHistory entries={history} onOpen={search} onChange={setHistory} />}
+          {page === 'Favorites' && (
             <>
-              <h1>{page === 'Favorites' ? 'Favorites' : 'Search history'}</h1>
-              <p className="mt-3 text-muted">
-                {page === 'Favorites' ? 'Photos you save will appear here.' : 'No saved searches yet.'}
-              </p>
+              <h1>Favorites</h1>
+              <p className="mt-3 text-muted">Photos you save will appear here.</p>
               <Button className="mt-5" onClick={() => navigate('Explore')}>Explore photos</Button>
             </>
           )}
