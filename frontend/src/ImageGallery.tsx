@@ -90,6 +90,7 @@ export function ImageGallery({ query, actions }: { actions: PhotoActions; query?
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">
           {query.text ? `Search results for “${query.text}”` : 'Similar photos'}
+          {query.negativeText && <small className="ml-2 font-normal tracking-normal">Less emphasis on “{query.negativeText}”</small>}
           {query.references.length > 0 && (
             <small className="ml-2 font-normal tracking-normal">
               {query.references.length} reference{query.references.length === 1 ? '' : 's'}

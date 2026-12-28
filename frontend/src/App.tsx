@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, History, Search } from 'lucide-react'
-import { Button } from './Button'
+import { Compass, Heart, History, Search, SlidersHorizontal } from 'lucide-react'
+import { Button, IconButton } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
@@ -17,24 +17,47 @@ const navigation = [
 type Page = typeof navigation[number]['name'] | 'Results'
 const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city lights', 'surfing']
 
-const emptyQuery: SearchQuery = { text: '', references: [], imageWeight: 0.5 }
+const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5 }
 
 function SearchBar({ draft, onChange, onSearch }: {
   draft: SearchQuery
   onChange: (draft: SearchQuery) => void
   onSearch: (query: SearchQuery) => void
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const canSearch = !!draft.text.trim() || draft.references.length > 0
+
+  function clearNegative() {
+    const next = { ...draft, negativeText: '' }
+    onChange(next)
+    setExpanded(false)
+    if (canSearch && draft.negativeText.trim()) onSearch(next)
+  }
+
   return (
-    <form role="search" className="mx-auto flex max-w-[750px] items-center gap-3 rounded-photo border border-line bg-white p-2 pl-4 shadow-[0_5px_24px_#15494417]"
+    <form role="search" className="mx-auto max-w-[750px]"
       onSubmit={event => {
         event.preventDefault()
-        if (draft.text.trim() || draft.references.length) onSearch(draft)
+        if (canSearch) onSearch(draft)
       }}>
-      <Search aria-hidden="true" size={20} className="shrink-0 text-muted" />
-      <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
-        className="min-w-0 flex-1 rounded-sm py-2" value={draft.text}
-        onChange={event => onChange({ ...draft, text: event.target.value })} />
-      <Button type="submit">Search</Button>
+      <div className="flex items-center gap-1 rounded-photo border border-line bg-white p-2 pl-3 shadow-[0_5px_24px_#15494417] sm:gap-3 sm:pl-4">
+        <Search aria-hidden="true" size={20} className="hidden shrink-0 text-muted sm:block" />
+        <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
+          className="min-w-0 flex-1 rounded-sm py-2" value={draft.text}
+          onChange={event => onChange({ ...draft, text: event.target.value })} />
+        <IconButton label="Reduce emphasis" icon={SlidersHorizontal} className="shadow-none"
+          aria-expanded={expanded} aria-controls="negative-search" aria-pressed={!!draft.negativeText}
+          onClick={() => setExpanded(!expanded)} />
+        <Button type="submit">Search</Button>
+      </div>
+      <div id="negative-search" hidden={!expanded}
+        className="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-line bg-white p-2 text-sm">
+        <label htmlFor="negative-text" className="px-1 font-semibold">Reduce emphasis on</label>
+        <input id="negative-text" value={draft.negativeText} placeholder="e.g. train"
+          className="min-w-0 flex-auto rounded-control border border-line px-3 py-2"
+          onChange={event => onChange({ ...draft, negativeText: event.target.value })} />
+        <Button variant="quiet" onClick={clearNegative}>Clear</Button>
+      </div>
     </form>
   )
 }
@@ -59,7 +82,7 @@ export default function App() {
   }
 
   function search(input: SearchQuery) {
-    const next = { ...input, text: input.text.trim() }
+    const next = { ...input, text: input.text.trim(), negativeText: input.negativeText.trim() }
     editDraft(next)
     setQuery(previous => ({ ...next, submission: previous.submission + 1 }))
     setPage('Results')
@@ -116,7 +139,7 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <SearchBar draft={draft} onChange={editDraft} onSearch={search} />
+            <SearchBar key={home ? 'explore' : 'results'} draft={draft} onChange={editDraft} onSearch={search} />
             {draft.references.length > 0 && (
               <ReferenceTray photos={draft.references} onRemove={toggleReference}
                 onClear={() => editDraft({ ...draft, references: [] })} />
