@@ -3,7 +3,8 @@ import { Compass, Heart, History, Search } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery } from './ImageGallery'
-import { API_URL, type Photo, type SearchQuery } from './api'
+import { type Photo, type SearchQuery } from './api'
+import { ReferenceTray } from './ReferenceTray'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
 
@@ -56,6 +57,18 @@ export default function App() {
     search({ ...emptyQuery, references: [photo] })
   }
 
+  function toggleReference(photo: Photo) {
+    setDraft(current => {
+      const selected = current.references.some(item => item.id === photo.id)
+      const references = selected
+        ? current.references.filter(item => item.id !== photo.id)
+        : [...current.references, photo]
+      return { ...emptyQuery, references }
+    })
+  }
+
+  const actions = { onSimilar: findSimilar, onToggle: toggleReference, references: draft.references }
+
   function navigate(destination: Page) {
     setDraft(emptyQuery)
     setPage(destination)
@@ -91,10 +104,7 @@ export default function App() {
             )}
             <SearchBar draft={draft} onChange={setDraft} onSearch={search} />
             {draft.references.length > 0 && (
-              <div className="mt-3 flex items-center justify-center gap-3">
-                <img src={API_URL + draft.references[0].thumbnail_url} alt="Reference" className="size-16 rounded-control object-cover" />
-                <Button variant="secondary" onClick={() => navigate('Explore')}>Remove reference</Button>
-              </div>
+              <ReferenceTray photos={draft.references} onRemove={toggleReference} onClear={() => setDraft(emptyQuery)} />
             )}
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -108,9 +118,9 @@ export default function App() {
         )}
 
         <section className="mt-8">
-          {home && <ImageGallery onSimilar={findSimilar} />}
+          {home && <ImageGallery actions={actions} />}
           {page === 'Results' && (
-            <ImageGallery key={query.submission} query={query} onSimilar={findSimilar} />
+            <ImageGallery key={query.submission} query={query} actions={actions} />
           )}
           {(page === 'Favorites' || page === 'History') && (
             <>

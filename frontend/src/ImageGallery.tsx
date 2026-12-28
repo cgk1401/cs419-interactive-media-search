@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ImageOff, LoaderCircle, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
+import { Check, ChevronDown, ImageOff, LoaderCircle, Plus, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
 import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } from './api'
 import { Button, IconButton } from './Button'
 import { ImagePreview } from './ImagePreview'
 
-type PhotoActions = { onSimilar: (photo: Photo) => void }
+type PhotoActions = {
+  onSimilar: (photo: Photo) => void
+  onToggle: (photo: Photo) => void
+  references: Photo[]
+}
 
-function Thumbnail({ photo, onOpen, onSimilar }: PhotoActions & { photo: Photo; onOpen: () => void }) {
+function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => void; actions: PhotoActions }) {
   const [failed, setFailed] = useState(false)
+  const selected = actions.references.some(item => item.id === photo.id)
   return (
     <li className="relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
@@ -26,13 +31,19 @@ function Thumbnail({ photo, onOpen, onSimilar }: PhotoActions & { photo: Photo; 
             onError={() => setFailed(true)} />
         </button>
       )}
-      <IconButton icon={ScanSearch} label="Find similar" className="absolute bottom-2 right-2"
-        onClick={() => onSimilar(photo)} />
+      {!failed && (
+        <>
+          <IconButton icon={selected ? Check : Plus} label={selected ? 'Remove reference' : 'Add to query'}
+            aria-pressed={selected} className="absolute top-2 left-2" onClick={() => actions.onToggle(photo)} />
+          <IconButton icon={ScanSearch} label="Find similar" className="absolute bottom-2 right-2"
+            onClick={() => actions.onSimilar(photo)} />
+        </>
+      )}
     </li>
   )
 }
 
-export function ImageGallery({ query, onSimilar }: PhotoActions & { query?: SearchQuery }) {
+export function ImageGallery({ query, actions }: { actions: PhotoActions; query?: SearchQuery }) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
@@ -89,14 +100,14 @@ export function ImageGallery({ query, onSimilar }: PhotoActions & { query?: Sear
       </div>
       <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
-          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} onSimilar={onSimilar} />
+          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} actions={actions} />
         ))}
         {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
           <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
         ))}
       </ul>
       {preview !== null && (
-        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} onSimilar={onSimilar}
+        <ImagePreview photos={photos} index={preview} onNavigate={setPreview} onSimilar={actions.onSimilar}
           onClose={() => setPreview(null)} />
       )}
       {status === 'ready' && !photos.length && (
