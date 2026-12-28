@@ -2,19 +2,23 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ImageOff } from 'lucide-react'
 import { API_URL, getImages, type Photo } from './api'
 import { Button } from './Button'
+import { ImagePreview } from './ImagePreview'
 
-function Thumbnail({ photo }: { photo: Photo }) {
+function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
   const [failed, setFailed] = useState(false)
   return (
-    <li className="grid aspect-5/4 place-items-center overflow-hidden rounded-photo bg-mint">
+    <li className="grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
         <span className="flex flex-col items-center gap-1 text-sm text-muted">
           <ImageOff aria-hidden="true" /> Photo unavailable
         </span>
       ) : (
-        <img className="size-full object-cover" loading="lazy" decoding="async"
-          src={API_URL + photo.thumbnail_url} alt={`COCO photo ${photo.id}`}
-          onError={() => setFailed(true)} />
+        <button type="button" aria-haspopup="dialog" onClick={onOpen}
+          className="relative size-full cursor-zoom-in overflow-hidden rounded-photo">
+          <img className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async"
+            src={API_URL + photo.thumbnail_url} alt={`COCO photo ${photo.id}`}
+            onError={() => setFailed(true)} />
+        </button>
       )}
     </li>
   )
@@ -22,6 +26,7 @@ function Thumbnail({ photo }: { photo: Photo }) {
 
 export function ImageGallery() {
   const [photos, setPhotos] = useState<Photo[]>([])
+  const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   const [nextOffset, setNextOffset] = useState<number | null>(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -64,8 +69,14 @@ export function ImageGallery() {
         </small>
       </div>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-        {photos.map(photo => <Thumbnail key={photo.id} photo={photo} />)}
+        {photos.map((photo, index) => (
+          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} />
+        ))}
       </ul>
+      {preview !== null && (
+        <ImagePreview photos={photos} index={preview} onNavigate={setPreview}
+          onClose={() => setPreview(null)} />
+      )}
       {total === 0 && <p className="text-muted">No photos in the collection.</p>}
       {nextOffset !== null && (
         <div className="mt-6 flex flex-col items-center gap-3">
