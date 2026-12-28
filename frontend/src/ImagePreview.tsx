@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { API_URL, type Photo } from './api'
 import { Button, IconButton } from './Button'
+import { Ratings, type PhotoActions } from './PhotoActions'
 
 function FullImage({ photo }: { photo: Photo }) {
   const viewport = useRef<HTMLDivElement>(null)
@@ -46,11 +47,7 @@ function FullImage({ photo }: { photo: Photo }) {
 }
 
 type PreviewProps = {
-  actions: {
-    onSimilar: (photo: Photo) => void
-    onToggle: (photo: Photo) => void
-    references: Photo[]
-  }
+  actions: PhotoActions
   photos: Photo[]
   index: number
   onNavigate: (index: number) => void
@@ -91,6 +88,7 @@ export function ImagePreview({ photos, index, onNavigate, onClose, actions }: Pr
       <FullImage key={photo.id} photo={photo} />
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         <Button onClick={() => actions.onSimilar(photo)}>Find similar</Button>
+        <Ratings id={photo.id} actions={actions} />
         <Button variant="secondary" aria-pressed={selected} onClick={() => actions.onToggle(photo)}>
           {selected ? 'Remove reference' : 'Add to query'}
         </Button>

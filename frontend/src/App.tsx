@@ -5,6 +5,7 @@ import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
 import { ReferenceTray } from './ReferenceTray'
+import type { Rating } from './PhotoActions'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
 
@@ -17,7 +18,7 @@ const navigation = [
 type Page = typeof navigation[number]['name'] | 'Results'
 const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city lights', 'surfing']
 
-const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5 }
+const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
 function SearchBar({ draft, onChange, onSearch }: {
   draft: SearchQuery
@@ -104,7 +105,22 @@ export default function App() {
     })
   }
 
-  const actions = { onSimilar: findSimilar, onToggle: toggleReference, references: draft.references }
+  function rate(id: number, rating: Rating) {
+    setDraft(current => {
+      const next = {
+        ...current,
+        positive: current.positive.filter(value => value !== id),
+        negative: current.negative.filter(value => value !== id),
+      }
+      if (!current[rating].includes(id)) next[rating].push(id)
+      return next
+    })
+  }
+
+  const actions = {
+    onSimilar: findSimilar, onToggle: toggleReference, references: draft.references,
+    onRate: rate, feedback: page === 'Results' ? draft : undefined,
+  }
 
   function navigate(destination: Page) {
     editDraft(emptyQuery)
@@ -140,6 +156,12 @@ export default function App() {
               </>
             )}
             <SearchBar key={home ? 'explore' : 'results'} draft={draft} onChange={editDraft} onSearch={search} />
+            {!home && (
+              <div className="mx-auto mt-3 flex max-w-[750px] items-center justify-end gap-4 text-sm">
+                <span role="status">{draft.positive.length} liked · {draft.negative.length} disliked</span>
+                <Button disabled={!draft.text.trim() && !draft.references.length} onClick={() => search(draft)}>Refine</Button>
+              </div>
+            )}
             {draft.references.length > 0 && (
               <ReferenceTray photos={draft.references} onRemove={toggleReference}
                 onClear={() => editDraft({ ...draft, references: [] })} />

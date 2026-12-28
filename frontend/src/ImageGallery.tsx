@@ -4,17 +4,13 @@ import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } f
 import { Button, IconButton } from './Button'
 import { ImagePreview } from './ImagePreview'
 
-type PhotoActions = {
-  onSimilar: (photo: Photo) => void
-  onToggle: (photo: Photo) => void
-  references: Photo[]
-}
+import { Ratings, type PhotoActions } from './PhotoActions'
 
 function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => void; actions: PhotoActions }) {
   const [failed, setFailed] = useState(false)
   const selected = actions.references.some(item => item.id === photo.id)
   return (
-    <li className="relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
+    <div className="relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
         <button type="button" onClick={() => setFailed(false)}
           aria-label={`Retry loading photo ${photo.id}`}
@@ -39,7 +35,7 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
             onClick={() => actions.onSimilar(photo)} />
         </>
       )}
-    </li>
+    </div>
   )
 }
 
@@ -106,7 +102,10 @@ export function ImageGallery({ query, actions }: { actions: PhotoActions; query?
       </div>
       <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
-          <Thumbnail key={photo.id} photo={photo} onOpen={() => setPreview(index)} actions={actions} />
+          <li key={photo.id} className="space-y-2">
+            <Thumbnail photo={photo} onOpen={() => setPreview(index)} actions={actions} />
+            <Ratings id={photo.id} actions={actions} />
+          </li>
         ))}
         {loading && !photos.length && Array.from({ length: 12 }, (_, index) => (
           <li key={index} aria-hidden="true" className="aspect-5/4 rounded-photo bg-mint motion-safe:animate-pulse" />
