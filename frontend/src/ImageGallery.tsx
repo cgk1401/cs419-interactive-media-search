@@ -10,7 +10,7 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
   const [failed, setFailed] = useState(false)
   const selected = actions.references.some(item => item.id === photo.id)
   return (
-    <div className="relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
+    <div className="photo-tile relative grid aspect-5/4 place-items-center rounded-photo bg-mint">
       {failed ? (
         <button type="button" onClick={() => setFailed(false)}
           aria-label={`Retry loading photo ${photo.id}`}

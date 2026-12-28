@@ -53,4 +53,36 @@
   .btn[data-tone="favorite"][aria-pressed="true"] svg { fill: currentColor; }
   .btn[data-tone="negative"][aria-pressed="true"] { @apply bg-negative text-white; }
   .btn:disabled { @apply cursor-not-allowed bg-slate-100 text-slate-500 shadow-none; }
+
+  .photo-tile:has([aria-label="Remove reference"]) {
+    box-shadow: 0 0 0 2px white, 0 0 0 5px var(--color-brand);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .btn { transition: background-color 140ms, color 140ms, scale 120ms; }
+    .btn:enabled:active { scale: .96; }
+    .btn-icon[aria-pressed="true"] svg { animation: confirm-selection 220ms ease-out; }
+    .photo-tile { transition: box-shadow 160ms; }
+    .photo-tile img { transition: scale 200ms ease-out; }
+    dialog[open] { animation: show-preview 180ms ease-out; }
+    dialog[open]::backdrop { animation: fade-in 160ms ease-out; }
+
+    @media (hover: hover) {
+      .photo-tile button[aria-haspopup]:hover img { scale: 1.035; }
+    }
+  }
+}
+
+@keyframes confirm-selection {
+  0% { scale: .82; }
+  55% { scale: 1.18; }
+  100% { scale: 1; }
+}
+
+@keyframes show-preview {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
 }
