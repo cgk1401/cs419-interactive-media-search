@@ -13,8 +13,23 @@ type ImagePage = {
   results: Photo[]
 }
 
-export async function getImages(offset: number, signal: AbortSignal): Promise<ImagePage> {
-  const response = await fetch(`${API_URL}/images?offset=${offset}&limit=24`, { signal })
+const PAGE_SIZE = 24
+
+export class QueryTooLongError extends Error {}
+
+export async function getImages(offset: number, signal: AbortSignal, text?: string): Promise<ImagePage> {
+  const response = text
+    ? await fetch(`${API_URL}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, offset, limit: PAGE_SIZE }),
+        signal,
+      })
+    : await fetch(`${API_URL}/images?offset=${offset}&limit=${PAGE_SIZE}`, { signal })
+  if (text && response.status === 422) {
+    const data = await response.json()
+    if (data.error?.code === 'TEXT_TOO_LONG') throw new QueryTooLongError(data.error.message)
+  }
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
 
   const page: ImagePage = await response.json()

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ImageOff } from 'lucide-react'
-import { API_URL, getImages, type Photo } from './api'
+import { API_URL, getImages, QueryTooLongError, type Photo } from './api'
 import { Button } from './Button'
 import { ImagePreview } from './ImagePreview'
 
@@ -24,20 +24,20 @@ function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
   )
 }
 
-export function ImageGallery() {
+export function ImageGallery({ query }: { query?: string }) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [preview, setPreview] = useState<number | null>(null)
   const [total, setTotal] = useState<number | null>(null)
   const [nextOffset, setNextOffset] = useState<number | null>(0)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'too-long'>('loading')
 
   useEffect(() => {
     if (status !== 'loading' || nextOffset === null) return
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
+    const timeout = setTimeout(() => controller.abort(), query ? 30000 : 10000)
     let active = true
 
-    getImages(nextOffset, controller.signal)
+    getImages(nextOffset, controller.signal, query)
       .then(page => {
         if (!active) return
         setPhotos(previous => {
@@ -50,7 +50,9 @@ export function ImageGallery() {
         setNextOffset(page.has_more ? page.offset + page.results.length : null)
         setStatus('ready')
       })
-      .catch(() => { if (active) setStatus('error') })
+      .catch(error => {
+        if (active) setStatus(error instanceof QueryTooLongError ? 'too-long' : 'error')
+      })
       .finally(() => clearTimeout(timeout))
 
     return () => {
@@ -58,12 +60,13 @@ export function ImageGallery() {
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [nextOffset, status])
+  }, [nextOffset, query, status])
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2>Explore photos</h2>
+        {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">Search results for “{query}”</h1>
+          : <h2>Explore photos</h2>}
         <small role="status">
           {total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
         </small>
@@ -77,13 +80,16 @@ export function ImageGallery() {
         <ImagePreview photos={photos} index={preview} onNavigate={setPreview}
           onClose={() => setPreview(null)} />
       )}
-      {total === 0 && <p className="text-muted">No photos in the collection.</p>}
-      {nextOffset !== null && (
+      {total === 0 && <p className="text-muted">{query ? 'No matching photos.' : 'No photos in the collection.'}</p>}
+      {status === 'too-long' && <p role="alert">Please shorten your description and search again.</p>}
+      {nextOffset !== null && status !== 'too-long' && (
         <div className="mt-6 flex flex-col items-center gap-3">
           {status === 'error' && <p role="alert">Unable to load photos. Check the server and try again.</p>}
           <Button variant="secondary" disabled={status === 'loading'} onClick={() => setStatus('loading')}>
             {status === 'ready' && <ChevronDown aria-hidden="true" size={18} />}
-            {status === 'loading' ? 'Loading photos…' : status === 'error' ? 'Retry photos' : 'Load More'}
+            {status === 'loading' && (query && !photos.length ? 'Searching…' : 'Loading photos…')}
+            {status === 'error' && 'Retry photos'}
+            {status === 'ready' && 'Load More'}
           </Button>
         </div>
       )}

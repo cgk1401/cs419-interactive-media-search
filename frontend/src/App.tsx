@@ -38,12 +38,13 @@ function SearchBar({ onSearch, initialQuery }: {
 
 export default function App() {
   const [page, setPage] = useState<Page>('Explore')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState({ text: '', submission: 0 })
   const home = page === 'Explore'
 
   function search(text: string) {
-    setQuery(text)
+    setQuery(previous => ({ text, submission: previous.submission + 1 }))
     setPage('Results')
+    window.scrollTo(0, 0)
   }
 
   return (
@@ -74,7 +75,7 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <SearchBar key={page} initialQuery={home ? '' : query} onSearch={search} />
+            <SearchBar key={page} initialQuery={home ? '' : query.text} onSearch={search} />
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {suggestions.map(text => (
@@ -86,13 +87,10 @@ export default function App() {
           </div>
         )}
 
-        <section className="mt-8" aria-live={home ? 'off' : 'polite'}>
+        <section className="mt-8">
           {home && <ImageGallery />}
           {page === 'Results' && (
-            <>
-              <h1 className="wrap-anywhere">Search results for “{query}”</h1>
-              <p className="mt-3 text-muted">Image search is not available in this preview.</p>
-            </>
+            <ImageGallery key={query.submission} query={query.text} />
           )}
           {(page === 'Favorites' || page === 'History') && (
             <>
