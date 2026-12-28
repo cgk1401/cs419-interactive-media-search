@@ -16,6 +16,7 @@ type ImagePage = {
 export type SearchQuery = {
   text: string
   references: Photo[]
+  imageWeight: number
 }
 
 const PAGE_SIZE = 24
@@ -30,6 +31,7 @@ export async function getImages(offset: number, signal: AbortSignal, query?: Sea
         body: JSON.stringify({
           text: query.text,
           reference_ids: query.references.map(photo => photo.id),
+          image_weight: query.text && query.references.length ? query.imageWeight : undefined,
           offset, limit: PAGE_SIZE,
         }),
         signal,

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Compass, Heart, History, Search } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
@@ -17,7 +17,7 @@ const navigation = [
 type Page = typeof navigation[number]['name'] | 'Results'
 const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city lights', 'surfing']
 
-const emptyQuery: SearchQuery = { text: '', references: [] }
+const emptyQuery: SearchQuery = { text: '', references: [], imageWeight: 0.5 }
 
 function SearchBar({ draft, onChange, onSearch }: {
   draft: SearchQuery
@@ -44,10 +44,23 @@ export default function App() {
   const [draft, setDraft] = useState(emptyQuery)
   const [query, setQuery] = useState({ ...emptyQuery, submission: 0 })
   const home = page === 'Explore'
+  const weightTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(weightTimer.current), [])
+
+  function editDraft(next: SearchQuery) {
+    window.clearTimeout(weightTimer.current)
+    setDraft(next)
+  }
+
+  function changeWeight(percent: number) {
+    const next = { ...draft, imageWeight: percent / 100 }
+    editDraft(next)
+    weightTimer.current = window.setTimeout(() => search(next), 200)
+  }
 
   function search(input: SearchQuery) {
     const next = { ...input, text: input.text.trim() }
-    setDraft(next)
+    editDraft(next)
     setQuery(previous => ({ ...next, submission: previous.submission + 1 }))
     setPage('Results')
     window.scrollTo(0, 0)
@@ -58,6 +71,7 @@ export default function App() {
   }
 
   function toggleReference(photo: Photo) {
+    window.clearTimeout(weightTimer.current)
     setDraft(current => {
       const selected = current.references.some(item => item.id === photo.id)
       const references = selected
@@ -70,7 +84,7 @@ export default function App() {
   const actions = { onSimilar: findSimilar, onToggle: toggleReference, references: draft.references }
 
   function navigate(destination: Page) {
-    setDraft(emptyQuery)
+    editDraft(emptyQuery)
     setPage(destination)
   }
 
@@ -102,10 +116,20 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <SearchBar draft={draft} onChange={setDraft} onSearch={search} />
+            <SearchBar draft={draft} onChange={editDraft} onSearch={search} />
             {draft.references.length > 0 && (
               <ReferenceTray photos={draft.references} onRemove={toggleReference}
-                onClear={() => setDraft({ ...draft, references: [] })} />
+                onClear={() => editDraft({ ...draft, references: [] })} />
+            )}
+            {draft.references.length > 0 && draft.text.trim() && (
+              <label className="mx-auto mt-2 flex max-w-[750px] items-center gap-3 rounded-control bg-white/95 px-3 text-sm font-semibold tabular-nums">
+                Image {Math.round(draft.imageWeight * 100)}%
+                <input type="range" min="0" max="100" aria-label="Image weight"
+                  className="h-11 min-w-0 flex-1 cursor-pointer accent-brand"
+                  value={Math.round(draft.imageWeight * 100)}
+                  onChange={event => changeWeight(event.target.valueAsNumber)} />
+                Text {100 - Math.round(draft.imageWeight * 100)}%
+              </label>
             )}
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
