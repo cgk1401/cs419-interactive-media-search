@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Compass, Heart, History, Search } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
+import { ImageGallery } from './ImageGallery'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
 
@@ -85,8 +86,8 @@ export default function App() {
           </div>
         )}
 
-        <section className="mt-8" aria-live="polite">
-          {home && <h2>Explore photos</h2>}
+        <section className="mt-8" aria-live={home ? 'off' : 'polite'}>
+          {home && <ImageGallery />}
           {page === 'Results' && (
             <>
               <h1 className="wrap-anywhere">Search results for “{query}”</h1>
