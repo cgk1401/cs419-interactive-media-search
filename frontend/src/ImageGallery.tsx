@@ -6,7 +6,9 @@ import { ImagePreview } from './ImagePreview'
 
 import { FavoriteButton, Ratings, type PhotoActions } from './PhotoActions'
 
-function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => void; actions: PhotoActions }) {
+function Thumbnail({ photo, onOpen, actions, first }: {
+  photo: Photo; onOpen: () => void; actions: PhotoActions; first: boolean
+}) {
   const [failed, setFailed] = useState(false)
   const selected = actions.references.some(item => item.id === photo.id)
   return (
@@ -22,7 +24,8 @@ function Thumbnail({ photo, onOpen, actions }: { photo: Photo; onOpen: () => voi
       ) : (
         <button type="button" aria-haspopup="dialog" aria-label={`Preview COCO photo ${photo.id}`} onClick={onOpen}
           className="relative size-full cursor-zoom-in overflow-hidden rounded-photo">
-          <img className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async"
+          <img className="absolute inset-0 size-full object-cover" loading={first ? 'eager' : 'lazy'}
+            fetchPriority={first ? 'high' : 'auto'} decoding="async"
             src={API_URL + photo.thumbnail_url} alt={`COCO photo ${photo.id}`}
             onError={() => setFailed(true)} />
         </button>
@@ -55,7 +58,7 @@ export function PhotoGrid({ photos, actions, loading = false }: {
       <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {photos.map((photo, index) => (
           <li key={photo.id} aria-label={`Photo ${photo.id}`} className="space-y-2">
-            <Thumbnail photo={photo} onOpen={() => setPreview(index)} actions={actions} />
+            <Thumbnail photo={photo} first={index === 0} onOpen={() => setPreview(index)} actions={actions} />
             <Ratings id={photo.id} actions={actions} />
           </li>
         ))}

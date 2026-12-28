@@ -24,22 +24,31 @@ export type SearchQuery = {
 
 const PAGE_SIZE = 24
 
+// Cache only validated pages for the local, static image index. No image bytes
+// or failed requests are kept. The serialized request includes every ranking input.
+const recentPages = new Map<string, { page: ImagePage; expires: number }>()
+const CACHE_LIMIT = 12
+const CACHE_MS = 30_000
+
 export class QueryTooLongError extends Error {}
 
 export async function getImages(offset: number, signal: AbortSignal, query?: SearchQuery): Promise<ImagePage> {
-  const response = query
+  const body = query && JSON.stringify({
+    text: query.text,
+    negative_text: query.negativeText,
+    positive_ids: query.positive,
+    negative_ids: query.negative,
+    reference_ids: query.references.map(photo => photo.id),
+    image_weight: query.text && query.references.length ? query.imageWeight : undefined,
+    offset, limit: PAGE_SIZE,
+  })
+  const cached = body && recentPages.get(body)
+  if (cached && cached.expires > Date.now()) return cached.page
+  const response = body
     ? await fetch(`${API_URL}/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: query.text,
-          negative_text: query.negativeText,
-          positive_ids: query.positive,
-          negative_ids: query.negative,
-          reference_ids: query.references.map(photo => photo.id),
-          image_weight: query.text && query.references.length ? query.imageWeight : undefined,
-          offset, limit: PAGE_SIZE,
-        }),
+        body,
         signal,
       })
     : await fetch(`${API_URL}/images?offset=${offset}&limit=${PAGE_SIZE}`, { signal })
@@ -56,6 +65,12 @@ export async function getImages(offset: number, signal: AbortSignal, query?: Sea
       page.results.some(photo => !Number.isInteger(photo.id) ||
         typeof photo.thumbnail_url !== 'string' || typeof photo.image_url !== 'string')) {
     throw new Error('Invalid image page')
+  }
+  if (body && !signal.aborted) {
+    recentPages.delete(body)
+    const oldest = recentPages.keys().next().value
+    if (oldest && recentPages.size >= CACHE_LIMIT) recentPages.delete(oldest)
+    recentPages.set(body, { page, expires: Date.now() + CACHE_MS })
   }
   return page
 }

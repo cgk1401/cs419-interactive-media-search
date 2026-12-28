@@ -138,3 +138,28 @@ test('a failed search can be retried and reloaded', async t => {
   assert.deepEqual(await ids(page), before)
   assert.equal(await page.getByRole('searchbox').inputValue(), 'surfing')
 })
+
+test('repeat searches reuse rankings and only preview downloads originals', async t => {
+  const page = await open(t)
+  const searches = []
+  const originals = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/search' && request.method() === 'POST') searches.push(request.postDataJSON())
+    if (/^\/images\/\d+$/.test(url.pathname) && !url.search) originals.push(url.pathname)
+  })
+  await ranked(page, () => button(page, 'surfing').click())
+  const first = await ids(page)
+  const image = page.locator('li img').first()
+  const previous = await image.elementHandle()
+  await button(page, 'Search').click()
+  await previous.waitForElementState('hidden')
+  await image.waitFor()
+  assert.deepEqual(await ids(page), first)
+  assert.equal(searches.length, 1)
+  assert.equal(originals.length, 0)
+  await page.locator('li [aria-haspopup]').first().click()
+  await button(page, 'Zoom in').waitFor()
+  await page.waitForFunction(() => document.querySelector('dialog img')?.naturalWidth > 0)
+  assert.deepEqual(originals, ['/images/' + first[0]])
+})
