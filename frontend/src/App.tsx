@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, History, Search, SlidersHorizontal } from 'lucide-react'
-import { Button, IconButton } from './Button'
+import { Compass, Heart, History } from 'lucide-react'
+import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery } from './ImageGallery'
 import { type Photo, type SearchQuery } from './api'
-import { ReferenceTray } from './ReferenceTray'
+import { RefinementPanel } from './RefinementPanel'
 import type { Rating } from './PhotoActions'
 import logo from './luma.svg'
 import landscape from './landscape.svg'
@@ -20,49 +20,6 @@ const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city li
 
 const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
-function SearchBar({ draft, onChange, onSearch }: {
-  draft: SearchQuery
-  onChange: (draft: SearchQuery) => void
-  onSearch: (query: SearchQuery) => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const canSearch = !!draft.text.trim() || draft.references.length > 0
-
-  function clearNegative() {
-    const next = { ...draft, negativeText: '' }
-    onChange(next)
-    setExpanded(false)
-    if (canSearch && draft.negativeText.trim()) onSearch(next)
-  }
-
-  return (
-    <form role="search" className="mx-auto max-w-[750px]"
-      onSubmit={event => {
-        event.preventDefault()
-        if (canSearch) onSearch(draft)
-      }}>
-      <div className="flex items-center gap-1 rounded-photo border border-line bg-white p-2 pl-3 shadow-[0_5px_24px_#15494417] sm:gap-3 sm:pl-4">
-        <Search aria-hidden="true" size={20} className="hidden shrink-0 text-muted sm:block" />
-        <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
-          className="min-w-0 flex-1 rounded-sm py-2" value={draft.text}
-          onChange={event => onChange({ ...draft, text: event.target.value })} />
-        <IconButton label="Reduce emphasis" icon={SlidersHorizontal} className="shadow-none"
-          aria-expanded={expanded} aria-controls="negative-search" aria-pressed={!!draft.negativeText}
-          onClick={() => setExpanded(!expanded)} />
-        <Button type="submit">Search</Button>
-      </div>
-      <div id="negative-search" hidden={!expanded}
-        className="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-line bg-white p-2 text-sm">
-        <label htmlFor="negative-text" className="px-1 font-semibold">Reduce emphasis on</label>
-        <input id="negative-text" value={draft.negativeText} placeholder="e.g. train"
-          className="min-w-0 flex-auto rounded-control border border-line px-3 py-2"
-          onChange={event => onChange({ ...draft, negativeText: event.target.value })} />
-        <Button variant="quiet" onClick={clearNegative}>Clear</Button>
-      </div>
-    </form>
-  )
-}
-
 export default function App() {
   const [page, setPage] = useState<Page>('Explore')
   const [draft, setDraft] = useState(emptyQuery)
@@ -77,7 +34,7 @@ export default function App() {
   }
 
   function changeWeight(percent: number) {
-    const next = { ...draft, imageWeight: percent / 100 }
+    const next = { ...draft, positive: [], negative: [], imageWeight: percent / 100 }
     editDraft(next)
     weightTimer.current = window.setTimeout(() => search(next), 200)
   }
@@ -101,11 +58,12 @@ export default function App() {
       const references = selected
         ? current.references.filter(item => item.id !== photo.id)
         : [...current.references, photo]
-      return { ...current, references }
+      return { ...current, references, positive: [], negative: [] }
     })
   }
 
   function rate(id: number, rating: Rating) {
+    window.clearTimeout(weightTimer.current)
     setDraft(current => {
       const next = {
         ...current,
@@ -155,27 +113,9 @@ export default function App() {
                 <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
               </>
             )}
-            <SearchBar key={home ? 'explore' : 'results'} draft={draft} onChange={editDraft} onSearch={search} />
-            {!home && (
-              <div className="mx-auto mt-3 flex max-w-[750px] items-center justify-end gap-4 text-sm">
-                <span role="status">{draft.positive.length} liked · {draft.negative.length} disliked</span>
-                <Button disabled={!draft.text.trim() && !draft.references.length} onClick={() => search(draft)}>Refine</Button>
-              </div>
-            )}
-            {draft.references.length > 0 && (
-              <ReferenceTray photos={draft.references} onRemove={toggleReference}
-                onClear={() => editDraft({ ...draft, references: [] })} />
-            )}
-            {draft.references.length > 0 && draft.text.trim() && (
-              <label className="mx-auto mt-2 flex max-w-[750px] items-center gap-3 rounded-control bg-white/95 px-3 text-sm font-semibold tabular-nums">
-                Image {Math.round(draft.imageWeight * 100)}%
-                <input type="range" min="0" max="100" aria-label="Image weight"
-                  className="h-11 min-w-0 flex-1 cursor-pointer accent-brand"
-                  value={Math.round(draft.imageWeight * 100)}
-                  onChange={event => changeWeight(event.target.valueAsNumber)} />
-                Text {100 - Math.round(draft.imageWeight * 100)}%
-              </label>
-            )}
+            <RefinementPanel key={home ? 'explore' : 'results'} results={!home} draft={draft}
+              onChange={next => editDraft({ ...next, positive: [], negative: [] })}
+              onSearch={search} onWeight={changeWeight} onRemove={toggleReference} />
             {home && (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {suggestions.map(text => (
