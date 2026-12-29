@@ -27,21 +27,21 @@ export function RefinementPanel({ draft, onChange, onSearch, onWeight, onRemove,
   }
 
   return (
-    <section aria-label="Query refinement" className={results ? "mx-auto max-w-4xl rounded-panel bg-mint p-3 sm:p-5" : ""}>
+    <section aria-label="Query refinement" className={results ? 'refinement' : ''}>
       <form role="search" className="mx-auto max-w-[750px]"
         onSubmit={event => {
           event.preventDefault()
           if (canSearch) onSearch(draft)
         }}>
-        <div className="flex items-center gap-1 rounded-photo border border-line bg-white p-2 pl-3 shadow-[0_5px_24px_#15494417] sm:gap-3 sm:pl-4">
+        <div className="search-field">
           <Search aria-hidden="true" size={20} className="hidden shrink-0 text-muted sm:block" />
-          <input type="search" aria-label="Describe an image" placeholder="Describe an image…"
+          <input type="search" aria-label="Describe an image" placeholder="Search photos"
             className="min-h-control min-w-0 flex-1 rounded-sm py-2" value={draft.text}
             onChange={event => onChange({ ...draft, text: event.target.value })} />
           <IconButton label="Reduce emphasis" icon={SlidersHorizontal} className="shadow-none"
             aria-expanded={expanded} aria-controls="negative-search" aria-pressed={!!draft.negativeText}
             onClick={() => setExpanded(!expanded)} />
-          <Button type="submit">Search</Button>
+          <Button type="submit"><Search size={17} className="sm:hidden" aria-hidden="true" />Search</Button>
         </div>
         <div id="negative-search" hidden={!expanded}
           className="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-line bg-white p-2 text-sm">

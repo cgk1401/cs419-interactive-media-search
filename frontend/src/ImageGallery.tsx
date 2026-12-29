@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { Check, ChevronDown, ImageOff, LoaderCircle, Plus, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
+import { Check, ChevronDown, Grid2X2, Grid3X3, ImageOff, LoaderCircle, Plus, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
 import { API_URL, getImages, QueryTooLongError, type Photo, type SearchQuery } from './api'
 import { Button, IconButton } from './Button'
 import { ImagePreview } from './ImagePreview'
-
 import { FavoriteButton, Ratings, type PhotoActions } from './PhotoActions'
 
 function Thumbnail({ photo, onOpen, actions, first }: {
@@ -43,10 +42,11 @@ function Thumbnail({ photo, onOpen, actions, first }: {
   )
 }
 
-export function PhotoGrid({ photos, actions, loading = false }: {
+export function PhotoGrid({ photos, actions, loading = false, large = false }: {
   photos: Photo[]
   actions: PhotoActions
   loading?: boolean
+  large?: boolean
 }) {
   const [preview, setPreview] = useState<number | null>(null)
   const active = preview === null ? null : Math.min(preview, photos.length - 1)
@@ -55,7 +55,8 @@ export function PhotoGrid({ photos, actions, loading = false }: {
   }, [photos.length, preview])
   return (
     <>
-      <ul aria-busy={loading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+      <ul id="photos" tabIndex={-1} aria-label="Photo gallery" aria-busy={loading}
+        className={`photo-grid grid ${large ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'}`}>
         {photos.map((photo, index) => (
           <li key={photo.id} aria-label={`Photo ${photo.id}`} className="space-y-2">
             <Thumbnail photo={photo} first={index === 0} onOpen={() => setPreview(index)} actions={actions} />
@@ -85,6 +86,13 @@ type GalleryProps = {
 }
 
 export function ImageGallery({ query, actions, initial, scrollTop, onReady }: GalleryProps) {
+  const [large, setLarge] = useState(() => {
+    try { return localStorage.getItem('luma.grid') === 'large' } catch { return false }
+  })
+  function chooseSize(value: boolean) {
+    setLarge(value)
+    try { localStorage.setItem('luma.grid', value ? 'large' : 'compact') } catch { /* Storage is optional. */ }
+  }
   const [photos, setPhotos] = useState<Photo[]>(initial?.photos ?? [])
   const [total, setTotal] = useState<number | null>(initial?.total ?? null)
   const [nextOffset, setNextOffset] = useState<number | null>(initial ? initial.nextOffset : 0)
@@ -135,24 +143,30 @@ export function ImageGallery({ query, actions, initial, scrollTop, onReady }: Ga
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">
-          {query.text ? `Search results for “${query.text}”` : 'Similar photos'}
-          {query.negativeText && <small className="ml-2 font-normal tracking-normal">Less emphasis on “{query.negativeText}”</small>}
-          {query.references.length > 0 && (
-            <small className="ml-2 font-normal tracking-normal">
-              {query.references.length} reference{query.references.length === 1 ? '' : 's'}
-            </small>
-          )}
-        </h1>
-          : <h2>Explore photos</h2>}
-        <small role="status" className="flex items-center gap-2">
-          {loading && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
-          {loading && (photos.length ? 'Loading more photos…' : query ? 'Searching…' : 'Loading photos…')}
-          {!loading && total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
-        </small>
+      <div className="gallery-bar">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+          {query ? <h1 className="min-w-0 wrap-anywhere text-xl sm:text-2xl">
+            {query.text ? `Search results for “${query.text}”` : 'Similar photos'}
+            {query.negativeText && <small className="ml-2 font-normal tracking-normal">Less emphasis on “{query.negativeText}”</small>}
+            {query.references.length > 0 && (
+              <small className="ml-2 font-normal tracking-normal">
+                {query.references.length} reference{query.references.length === 1 ? '' : 's'}
+              </small>
+            )}
+          </h1>
+            : <h2>Explore photos</h2>}
+          <small role="status" className="flex items-center gap-2">
+            {loading && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}
+            {loading && (photos.length ? 'Loading more photos…' : query ? 'Searching…' : 'Loading photos…')}
+            {!loading && total !== null && `${photos.length.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} photos`}
+          </small>
+        </div>
+        <div className="grid-tools" role="group" aria-label="Thumbnail size">
+          <IconButton label="Large thumbnails" icon={Grid2X2} aria-pressed={large} onClick={() => chooseSize(true)} />
+          <IconButton label="Compact thumbnails" icon={Grid3X3} aria-pressed={!large} onClick={() => chooseSize(false)} />
+        </div>
       </div>
-      <PhotoGrid photos={photos} actions={actions} loading={loading} />
+      <PhotoGrid photos={photos} actions={actions} loading={loading} large={large} />
       {status === 'ready' && !photos.length && (
         <div role="status" className="flex flex-col items-center gap-2 rounded-panel bg-mint px-4 py-10 text-center">
           <SearchX aria-hidden="true" size={32} className="text-brand" />

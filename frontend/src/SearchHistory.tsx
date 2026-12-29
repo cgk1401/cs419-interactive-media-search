@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { Search, Trash2 } from 'lucide-react'
 import { Button, IconButton } from './Button'
 import { API_URL, type SearchQuery } from './api'
 
@@ -15,12 +15,12 @@ export function SearchHistory({ entries, onOpen, onChange }: Props) {
         <h1>Search history</h1>
         {!!entries.length && <Button variant="secondary" onClick={() => onChange([])}>Clear history</Button>}
       </div>
-      {!entries.length && <p className="mt-3 text-muted">No saved searches yet.</p>}
       <ul className="mt-4 divide-y divide-line">
         {entries.map((item, index) => (
           <li key={index} className="flex items-center gap-2 py-2">
             <button type="button" onClick={() => onOpen(item)}
               className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-3 rounded-control p-3 text-left hover:bg-mint">
+              {!item.references.length && <Search aria-hidden="true" className="history-icon" />}
               {item.references.slice(0, 3).map(photo => (
                 <img key={photo.id} className="size-12 rounded-control object-cover" alt={`Reference ${photo.id}`}
                   loading="lazy" src={API_URL + photo.thumbnail_url} />

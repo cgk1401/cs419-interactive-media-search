@@ -26,12 +26,12 @@ export function ConnectionStatus() {
   }, [attempt])
 
   return (
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-5 text-sm text-muted">
+      <footer className="site-footer flex flex-wrap items-center justify-between gap-3 border-t border-line py-5 text-sm text-muted">
         <div role="status">
           {health ? (
             <>
               <p className="font-semibold text-brand">Backend connected</p>
-              <p className="mt-2">{health.model} · {health.device.toUpperCase()}</p>
+              <p>{health.model} · {health.device.toUpperCase()}</p>
               <p>{health.total_images.toLocaleString('en-US')} images indexed</p>
             </>
           ) : failed ? (

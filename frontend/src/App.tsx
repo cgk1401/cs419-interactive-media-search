@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Compass, Heart, History } from 'lucide-react'
+import { CarFront, Compass, Heart, History, MountainSnow, PawPrint, Waves, Building2, CircleHelp, X, Undo2, Redo2, RotateCcw } from 'lucide-react'
 import { Button } from './Button'
 import { ConnectionStatus } from './ConnectionStatus'
 import { ImageGallery, PhotoGrid, type GallerySnapshot } from './ImageGallery'
@@ -18,7 +18,37 @@ const navigation = [
 ] as const
 
 type Page = typeof navigation[number]['name'] | 'Results'
-const suggestions = ['a dog outdoors', 'a blue car', 'snowy mountains', 'city lights', 'surfing']
+const suggestions = [
+  { text: 'a dog outdoors', icon: PawPrint },
+  { text: 'a blue car', icon: CarFront },
+  { text: 'snowy mountains', icon: MountainSnow },
+  { text: 'city lights', icon: Building2 },
+  { text: 'surfing', icon: Waves },
+]
+
+function SearchTips() {
+  const dialog = useRef<HTMLDialogElement>(null)
+  return (
+    <>
+      <Button variant="quiet" className="tips-btn" aria-label="Search tips" aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}>
+        <CircleHelp size={18} aria-hidden="true" /><span>Search tips</span>
+      </Button>
+      <dialog ref={dialog} aria-labelledby="tips-title"
+        className="m-auto w-[92%] max-w-md rounded-panel p-6 text-ink shadow-xl backdrop:bg-ink/55">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="tips-title">Search tips</h2>
+          <Button variant="icon" aria-label="Close tips" onClick={() => dialog.current?.close()}><X size={18} /></Button>
+        </div>
+        <dl className="tips-list">
+          <dt>Describe a scene</dt><dd>Try “a dog running on the beach”. Use the sliders button to reduce emphasis on a word.</dd>
+          <dt>Start with a photo</dt><dd>Choose Find similar to start a new search, or use + to combine photos with your description.</dd>
+          <dt>Improve your results</dt><dd>Rate a few photos with the thumbs, then choose Refine. The heart saves a photo to Favorites.</dd>
+        </dl>
+      </dialog>
+    </>
+  )
+}
 
 const emptyQuery: SearchQuery = { text: '', negativeText: '', references: [], imageWeight: 0.5, positive: [], negative: [] }
 
@@ -153,78 +183,93 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-[92%] max-w-[1570px] flex-col">
+    <div className="app-shell mx-auto flex min-h-dvh flex-col">
       <a href="#photos" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:rounded-control focus:bg-white focus:p-3">
         Skip to {page === 'History' ? 'history' : 'photos'}
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-2 py-4">
-        <div className="flex items-center gap-2 text-[26px] font-bold tracking-tight">
+      <header className="site-header">
+        <div className="wordmark">
           <img src={logo} alt="" width="34" height="34" /> Luma
         </div>
-        <nav aria-label="Main" className="flex w-full justify-between sm:w-auto sm:gap-2">
+        <nav aria-label="Main">
           {navigation.map(({ name, icon: Icon }) => (
             <Button key={name} variant="quiet" className="max-sm:px-2"
-              aria-current={page === name ? 'page' : undefined}
+              aria-current={page === name || (page === 'Results' && name === 'Explore') ? 'page' : undefined}
               onClick={() => navigate(name)}>
               <Icon aria-hidden="true" size={18} className="max-[360px]:hidden" />
               {name}
             </Button>
           ))}
         </nav>
+        <SearchTips />
       </header>
 
       <main className="flex-1 pb-10">
         {historyFailed && <p role="alert">Search history is only available in this tab.</p>}
         {favoritesFailed && <p role="alert">Favorites are only available in this tab.</p>}
         {(home || page === 'Results' || page === 'Favorites') && (
-          <div className={home ? 'relative isolate overflow-hidden rounded-panel bg-mint px-3 py-8 text-center' : ''}>
+          <div className={home ? 'hero' : 'search-panel'}>
             {home && (
               <>
-                <img src={landscape} alt="" className="absolute inset-0 -z-10 size-full" />
-                <span aria-hidden="true" className="absolute top-[28%] right-[10%] -z-10 size-9 rounded-full bg-sun sm:top-[19%] sm:size-16 lg:size-20" />
-                <h1 className="mb-5 text-balance lg:text-[42px]">What do you want to see?</h1>
+                <img src={landscape} alt="" className="hero-art" />
+                <h1>What do you want to <em>see?</em></h1>
               </>
             )}
             <RefinementPanel key={page === 'Favorites' ? 'favorites' : 'search'} results={page === 'Results'} draft={draft}
               onChange={next => editDraft({ ...next, positive: [], negative: [] })}
               onSearch={search} onWeight={changeWeight} onRemove={toggleReference}>
-              <div className="mr-auto flex flex-wrap">
-                <Button variant="quiet" disabled={!past.length} onClick={() => move(true)}>Undo</Button>
-                <Button variant="quiet" disabled={!future.length} onClick={() => move(false)}>Redo</Button>
+              <div className="history-tools mr-auto flex flex-wrap">
+                <Button variant="quiet" disabled={!past.length} onClick={() => move(true)}><Undo2 size={16} />Undo</Button>
+                <Button variant="quiet" disabled={!future.length} onClick={() => move(false)}><Redo2 size={16} />Redo</Button>
                 <Button variant="quiet" onClick={resetFeedback}
                   disabled={!draft.positive.length && !draft.negative.length && !step.input.positive.length && !step.input.negative.length}>
-                  Reset
+                  <RotateCcw size={15} />Reset
                 </Button>
               </div>
             </RefinementPanel>
             {home && (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {suggestions.map(text => (
-                  <Button key={text} variant="quiet" className="rounded-full bg-white/90 px-3"
-                    onClick={() => search({ ...draft, text })}>{text}</Button>
+              <div className="suggestions">
+                {suggestions.map(({ text, icon: Icon }) => (
+                  <Button key={text} variant="quiet" onClick={() => search({ ...draft, text })}>
+                    <Icon size={16} aria-hidden="true" />{text}
+                  </Button>
                 ))}
               </div>
             )}
           </div>
         )}
 
-        <section id="photos" tabIndex={-1} className="mt-8">
+        <section className="collection">
           {home && <ImageGallery actions={actions} />}
           {page === 'Results' && (
             <ImageGallery key={submission} query={step.input} actions={actions}
               initial={step.gallery} scrollTop={step.scrollTop} onReady={setGallery} />
           )}
-          {page === 'History' && <SearchHistory entries={history} onOpen={search} onChange={setHistory} />}
+          {page === 'History' && (
+            <div id="photos" tabIndex={-1}>
+              <SearchHistory entries={history} onOpen={search} onChange={setHistory} />
+              {!history.length && (
+                <div className="empty-collection">
+                  <History size={32} aria-hidden="true" />
+                  <h2>No saved searches yet.</h2>
+                  <p>Your recent searches and refinements will appear here.</p>
+                  <Button onClick={() => navigate('Explore')}>Explore photos</Button>
+                </div>
+              )}
+            </div>
+          )}
           {page === 'Favorites' && (
             <>
               <h1>Favorites</h1>
               <div className="mt-4">
                 <PhotoGrid photos={favorites.map(photoFromId)} actions={actions} />
                 {!favorites.length && (
-                  <>
-                    <p className="text-muted">Photos you save will appear here.</p>
-                    <Button className="mt-5" onClick={() => navigate('Explore')}>Explore photos</Button>
-                  </>
+                  <div className="empty-collection">
+                    <Heart size={32} aria-hidden="true" />
+                    <h2>No favorites yet</h2>
+                    <p>Select the heart on a photo to save it here.</p>
+                    <Button onClick={() => navigate('Explore')}>Explore photos</Button>
+                  </div>
                 )}
               </div>
             </>

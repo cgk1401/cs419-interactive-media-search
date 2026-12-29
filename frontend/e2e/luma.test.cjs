@@ -69,6 +69,27 @@ test('keyboard navigation, focus, motion and touch targets', async t => {
   }
 })
 
+test('gallery size persists, tips close and empty collections lead back to Explore', async t => {
+  const page = await open(t)
+  const tile = page.locator('li [aria-haspopup]').first()
+  const compact = (await tile.boundingBox()).width
+  await button(page, 'Large thumbnails').click()
+  assert((await tile.boundingBox()).width > compact)
+  await page.reload({ waitUntil: 'commit' })
+  await tile.waitFor()
+  assert.equal(await button(page, 'Large thumbnails').getAttribute('aria-pressed'), 'true')
+  await button(page, 'Compact thumbnails').click()
+  assert.equal((await tile.boundingBox()).width, compact)
+  await button(page, 'Search tips').click()
+  await page.getByRole('dialog', { name: 'Search tips' }).waitFor()
+  await button(page, 'Close tips').click()
+  for (const tab of ['Favorites', 'History']) {
+    await button(page, tab).click()
+    await button(page, 'Explore photos').click()
+    await tile.waitFor()
+  }
+})
+
 test('find similar, combine photos and text, zoom and restore scroll', async t => {
   const page = await open(t, 390)
   const input = page.getByRole('searchbox')
